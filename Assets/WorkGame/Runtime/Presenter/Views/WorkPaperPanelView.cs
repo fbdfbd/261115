@@ -122,6 +122,11 @@ namespace WorkGame
 
         private void LateUpdate()
         {
+            FlushLayout();
+        }
+
+        public void FlushLayout()
+        {
             if (!layoutDirty) return;
             layoutDirty = false;
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)transform);

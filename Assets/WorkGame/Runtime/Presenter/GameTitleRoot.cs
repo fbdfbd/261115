@@ -46,7 +46,8 @@ namespace WorkGame
                 optionsRoot?.Options?.Save();
                 leaving = true; view?.SetMenuInteractable(false);
                 WorkStartRequest.NewRun();
-                SceneManager.LoadScene(gameScene);
+                if (SceneManager.LoadSceneAsync(gameScene) == null)
+                    throw new InvalidOperationException("게임 씬 로드를 시작하지 못했습니다.");
             }
             catch (Exception error) { leaving = false; ReturnToMenu(); view?.ShowError("게임을 시작하지 못했습니다."); Debug.LogException(error, this); }
         }

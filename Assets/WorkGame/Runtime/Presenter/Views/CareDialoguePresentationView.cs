@@ -95,6 +95,13 @@ namespace WorkGame
                         if (cue.Kind == CareDialogueCueKind.Sound)
                         {
                             var sound = sounds.Find(x => x.Key == cue.Key);
+                            if (sound?.Clip != null)
+                            {
+                                // Web clips can still be decoding when an intro cue first requests them.
+                                if (sound.Clip.loadState == AudioDataLoadState.Unloaded) sound.Clip.LoadAudioData();
+                                while (sound.Clip.loadState == AudioDataLoadState.Loading) yield return null;
+                                while (paused) yield return null;
+                            }
                             if (sound?.Clip != null && audioSource != null) audioSource.PlayOneShot(sound.Clip);
                             else if (sound?.Clip != null)
                             {

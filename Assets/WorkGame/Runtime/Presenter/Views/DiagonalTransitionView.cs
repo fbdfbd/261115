@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using UnityEngine.Sprites;
 
 namespace WorkGame
 {
@@ -50,7 +51,7 @@ namespace WorkGame
         private CanvasGroup group;
         private RectTransform root;
         private DiagonalTransitionGraphic background, pattern;
-        private readonly List<UnityEngine.UI.Image> dots = new List<UnityEngine.UI.Image>();
+        private DiagonalTransitionGraphic dots;
         private readonly List<Vector2> dotPositions = new List<Vector2>();
         private Coroutine routine;
         private float elapsed;
@@ -71,6 +72,8 @@ namespace WorkGame
             root = (RectTransform)transform;
             background = CreateLayer("Background");
             pattern = CreateLayer("Pattern");
+            dots = CreateLayer("Dots");
+            dots.IsDotLayer = true;
             group.alpha = 0;
             group.blocksRaycasts = false;
             group.interactable = false;
@@ -103,7 +106,7 @@ namespace WorkGame
             if (!isActiveAndEnabled) return;
             Initialize();
             Cancel();
-            Canvas.ForceUpdateCanvases();
+            root.ForceUpdateRectTransforms();
             IsPlaying = true;
             IsCovered = reveal;
             IsRevealing = reveal;
@@ -214,6 +217,21 @@ namespace WorkGame
             background.SetVerticesDirty();
             if (pattern.enabled) pattern.SetVerticesDirty();
             LayoutDots();
+            if (dots.Pattern != dotSprite)
+            {
+                dots.Pattern = dotSprite;
+                dots.SetMaterialDirty();
+            }
+            dots.enabled = dotSprite != null;
+            if (dots.enabled) dots.SetVerticesDirty();
+        }
+
+        // One mesh replaces a GameObject, Image and RectTransform for every icon.
+        internal void PopulateDots(VertexHelper mesh)
+        {
+            if (dotSprite == null) return;
+            Vector4 uv = DataUtility.GetOuterUV(dotSprite);
+            float aspect = dotSprite.rect.width / Mathf.Max(1, dotSprite.rect.height);
             Rect r = root.rect;
             float shear = Shear(r);
             float width = (r.width + Mathf.Abs(shear)) / StripeCount;
@@ -227,18 +245,21 @@ namespace WorkGame
                 float t = Mathf.Clamp01((elapsed - delay - (IsRevealing ? 0 : CurrentStripeSeconds)) / Mathf.Max(0.01f, dotSeconds));
                 float visible = IsRevealing ? 1 - t : t;
                 if (IsRevealing) visible = Mathf.Min(visible, SmoothStripeVisibility(stripe));
-                var image = dots[i];
+                if (visible <= 0) continue;
                 Color tint = dotColor;
                 tint.a *= visible;
-                image.color = tint;
                 float pop = visible + Mathf.Sin(visible * Mathf.PI) * 0.18f;
-                var rect = image.rectTransform;
-                Vector3 scale = Vector3.one * pop;
                 Vector2 position = home - Vector2.up * (dotRise * (1 - visible));
-                Vector2 size = Vector2.one * Mathf.Max(1, dotSize);
-                if (rect.localScale != scale) rect.localScale = scale;
-                if (rect.anchoredPosition != position) rect.anchoredPosition = position;
-                if (rect.sizeDelta != size) rect.sizeDelta = size;
+                float half = Mathf.Max(1, dotSize) * pop * 0.5f;
+                float x = half * Mathf.Min(1, aspect);
+                float y = half / Mathf.Max(1, aspect);
+                int at = mesh.currentVertCount;
+                mesh.AddVert(new Vector3(position.x - x, position.y - y), tint, new Vector2(uv.x, uv.y));
+                mesh.AddVert(new Vector3(position.x - x, position.y + y), tint, new Vector2(uv.x, uv.w));
+                mesh.AddVert(new Vector3(position.x + x, position.y + y), tint, new Vector2(uv.z, uv.w));
+                mesh.AddVert(new Vector3(position.x + x, position.y - y), tint, new Vector2(uv.z, uv.y));
+                mesh.AddTriangle(at, at + 1, at + 2);
+                mesh.AddTriangle(at, at + 2, at + 3);
             }
         }
 
@@ -263,22 +284,6 @@ namespace WorkGame
                         dotPositions.Add(new Vector2(r.xMin + px * size.x, r.yMin + (y + 0.5f) / rows * size.y));
                     }
             }
-            while (dots.Count < dotPositions.Count)
-            {
-                var go = new GameObject("Dot", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
-                go.layer = gameObject.layer;
-                go.transform.SetParent(transform, false);
-                var image = go.GetComponent<UnityEngine.UI.Image>();
-                image.raycastTarget = false;
-                image.preserveAspect = true;
-                dots.Add(image);
-            }
-            for (int i = 0; i < dots.Count; i++)
-            {
-                dots[i].gameObject.SetActive(i < dotPositions.Count);
-                dots[i].sprite = dotSprite;
-            }
-            // Iterate only active dots; retain spare images for subsequent layouts.
         }
     }
 }

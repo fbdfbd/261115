@@ -9,6 +9,7 @@ namespace WorkGame
     {
         public DiagonalTransitionView Owner { get; set; }
         public Sprite Pattern { get; set; }
+        public bool IsDotLayer { get; set; }
         private readonly float[] sliceYs = new float[6];
         public override Texture mainTexture => Pattern != null ? Pattern.texture : base.mainTexture;
 
@@ -16,6 +17,7 @@ namespace WorkGame
         {
             vh.Clear();
             if (Owner == null) return;
+            if (IsDotLayer) { Owner.PopulateDots(vh); return; }
             Rect r = rectTransform.rect;
             if (r.width <= 0 || r.height <= 0) return;
             Vector4 uv = Pattern != null ? DataUtility.GetOuterUV(Pattern) : new Vector4(0, 0, 1, 1);

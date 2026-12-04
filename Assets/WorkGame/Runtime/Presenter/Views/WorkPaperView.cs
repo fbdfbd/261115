@@ -42,7 +42,27 @@ namespace WorkGame
         public event Action ChoiceStopped;
         public event Action<WorkSfxCue> SoundRequested;
 
-        private void Awake() => Hide();
+        private void Awake()
+        {
+            Hide();
+            PreparePanel(dotsPanel);
+            PreparePanel(gradePanel);
+            PreparePanel(horizontalPanel);
+            PreparePanel(verticalPanel);
+        }
+
+        private static void PreparePanel(GameObject panel)
+        {
+            if (panel == null) return;
+            if (panel.GetComponent<WorkPaperClickBlocker>() == null) panel.AddComponent<WorkPaperClickBlocker>();
+            if (panel.GetComponent<CanvasGroup>() == null) panel.AddComponent<CanvasGroup>();
+            if (panel.GetComponent<Graphic>() != null && panel.GetComponent<Shadow>() == null)
+            {
+                var shadow = panel.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0, 0, 0, 0.18f);
+                shadow.effectDistance = new Vector2(8, -10);
+            }
+        }
         private void OnEnable()
         {
             if (outsideButton != null) outsideButton.onClick.AddListener(ClickClose);
@@ -69,8 +89,6 @@ namespace WorkGame
             // The paper itself must block clicks from reaching the outside close button.
             var background = panel != null ? panel.GetComponent<Graphic>() : null;
             if (background != null) background.raycastTarget = true;
-            if (panel != null && panel.GetComponent<WorkPaperClickBlocker>() == null)
-                panel.AddComponent<WorkPaperClickBlocker>();
             activePanel = panel != null ? panel.GetComponent<WorkPaperPanelView>() : null;
             if (activePanel != null)
             {
@@ -87,20 +105,14 @@ namespace WorkGame
             animatedPaper = panel.transform as RectTransform;
             if (animatedPaper == null) return;
             // 레이아웃은 열 때 한 번만 확정합니다. 매 프레임 레이아웃/메시를 만들지 않습니다.
-            LayoutRebuilder.ForceRebuildLayoutImmediate(animatedPaper);
+            if (activePanel != null) activePanel.FlushLayout();
+            else LayoutRebuilder.ForceRebuildLayoutImmediate(animatedPaper);
             restPosition = animatedPaper.localPosition;
             restRotation = animatedPaper.localRotation;
             restScale = animatedPaper.localScale;
             panelGroup = panel.GetComponent<CanvasGroup>();
-            if (panelGroup == null) panelGroup = panel.AddComponent<CanvasGroup>();
             dim = outsideButton != null ? outsideButton.targetGraphic : null;
             if (dim != null) dim.color = new Color(0, 0, 0, 0);
-            if (background != null && panel.GetComponent<UnityEngine.UI.Shadow>() == null)
-            {
-                var shadow = panel.AddComponent<UnityEngine.UI.Shadow>();
-                shadow.effectColor = new Color(0, 0, 0, 0.18f);
-                shadow.effectDistance = new Vector2(8, -10);
-            }
 
             sourcePaper = source;
             shownPaperId = paper.Id;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -56,9 +57,11 @@ namespace WorkGame
         private Func<string, bool> endingReadCheck;
         private readonly HashSet<string> readEndings = new HashSet<string>();
         private WorkSaveSystem saves;
+        private bool saveFlushPending;
+        private Coroutine saveFlushRoutine;
         private WorkSaveSession saveSession;
         private bool returningToTitle;
-        public WorkSaveSystem Saves => saves ?? (saves = new WorkSaveSystem(new PlayerPrefsSaveStore()));
+        public WorkSaveSystem Saves => saves ?? (saves = new WorkSaveSystem(new PlayerPrefsSaveStore(QueueSaveFlush)));
         public SavePoint? LoadedPoint { get; private set; }
         public int LoadedMonth { get; private set; }
         public string SaveError { get; private set; }
@@ -107,6 +110,7 @@ namespace WorkGame
         private void Update() => System?.AddTime(Time.unscaledDeltaTime);
         private void OnDisable()
         {
+            FlushPendingSaves();
             if (careEndingView != null) careEndingView.TitleRequested -= ReturnToTitle;
             if (upgradeView != null) upgradeView.Closed -= OnUpgradeClosed;
             careStatusPresenter?.Disconnect();
@@ -118,9 +122,43 @@ namespace WorkGame
             careEndingChoicePresenter?.Disconnect();
             upgradePresenter?.Disconnect(); Presenter?.Disconnect();
         }
-        private void OnDestroy() => DisposeRun();
-        private void OnApplicationFocus(bool focused) { if (!focused) Presenter?.StopHold(); }
-        private void OnApplicationPause(bool paused) { if (paused) Presenter?.StopHold(); }
+        private void OnDestroy() { FlushPendingSaves(); DisposeRun(); }
+        private void OnApplicationFocus(bool focused) { if (!focused) { Presenter?.StopHold(); FlushPendingSaves(); } }
+        private void OnApplicationPause(bool paused) { if (paused) { Presenter?.StopHold(); FlushPendingSaves(); } }
+        private void OnApplicationQuit() => FlushPendingSaves();
+
+        private void QueueSaveFlush()
+        {
+            saveFlushPending = true;
+            if (!isActiveAndEnabled) { FlushPendingSaves(); return; }
+            if (saveFlushRoutine == null) saveFlushRoutine = StartCoroutine(FlushWhenCovered());
+        }
+
+        private IEnumerator FlushWhenCovered()
+        {
+            // Keep disk IO out of the notification that also builds the work UI.
+            yield return null;
+            var transitions = FindObjectsByType<DiagonalTransitionView>(FindObjectsSortMode.None);
+            bool sweeping;
+            do
+            {
+                sweeping = false;
+                foreach (var transition in transitions)
+                    if (transition != null && transition.isActiveAndEnabled
+                        && transition.IsPlaying && !transition.IsCovered) { sweeping = true; break; }
+                if (sweeping) yield return null;
+            } while (sweeping);
+            saveFlushRoutine = null;
+            FlushPendingSaves();
+        }
+
+        private void FlushPendingSaves()
+        {
+            if (saveFlushRoutine != null) { StopCoroutine(saveFlushRoutine); saveFlushRoutine = null; }
+            if (!saveFlushPending) return;
+            try { PlayerPrefs.Save(); saveFlushPending = false; }
+            catch (Exception error) { ReportSaveError(error); }
+        }
 
         public void StartRun()
         {

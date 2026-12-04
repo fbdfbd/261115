@@ -60,12 +60,15 @@ namespace WorkGame
             source.spatialBlend = 0f;
             source.volume = 0f;
             source.outputAudioMixerGroup = musicGroup;
+            effects = new GameSfxPlayer(transform, sfxGroup);
+            // Web audio does not support source filters; keep SFX initialization independent.
+#if !UNITY_WEBGL || UNITY_EDITOR
             // This root has only the BGM source. SFX sources live on separate child objects.
             musicFilter = gameObject.AddComponent<AudioLowPassFilter>();
             musicFilter.lowpassResonanceQ = 1f;
             musicFilter.cutoffFrequency = 22000f;
             musicFilter.enabled = false;
-            effects = new GameSfxPlayer(transform, sfxGroup);
+#endif
         }
 
         public GameBgmSession BeginSession(float transitionSeconds)
@@ -104,6 +107,7 @@ namespace WorkGame
 
         private void LateUpdate()
         {
+            effects?.Tick();
             UpdateMusicFilter(Time.unscaledDeltaTime);
             // Start/OnEnable ordering cannot apply mixer parameters in Awake accidentally.
             if (volumesDirty)

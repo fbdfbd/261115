@@ -46,10 +46,16 @@ namespace WorkGame
         public void RefreshDisplay() => RefreshDisplay(true);
         private void RefreshDisplay(bool apply)
         {
-            var display = Screen.mainWindowDisplayInfo;
-            var current = Screen.currentResolution;
-            int width = display.width > 0 ? display.width : current.width;
-            int height = display.height > 0 ? display.height : current.height;
+            int width = settings.Width;
+            int height = settings.Height;
+            // Native window display information is only supported by desktop players.
+            if (CanChangeDisplay)
+            {
+                var display = Screen.mainWindowDisplayInfo;
+                var current = Screen.currentResolution;
+                width = display.width > 0 ? display.width : current.width;
+                height = display.height > 0 ? display.height : current.height;
+            }
             var supported = GameDisplayPolicy.GetResolutions(width, height);
             bool listChanged = resolutions == null || !resolutions.SequenceEqual(supported);
             resolutions = supported;

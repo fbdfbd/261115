@@ -26,6 +26,30 @@ namespace WorkGame
             public int Version;
             public bool Paused;
             public bool Loop;
+            public bool PlayRequested;
+            public bool HasStarted;
+            public float StartDeadline;
+            public float PausedAt;
+
+            public bool UpdatePlayback()
+            {
+                if (Source == null || Source.clip == null) return false;
+                if (Paused) return true;
+                if (!PlayRequested)
+                {
+                    var clip = Source.clip;
+                    if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+                    if (clip.loadState == AudioDataLoadState.Failed) return false;
+                    if (clip.loadState != AudioDataLoadState.Loaded) return true;
+                    Source.Play();
+                    PlayRequested = true;
+                    // Web playback can begin after this frame. Short clips can also finish
+                    // between polls, so bound the wait rather than requiring an observed start.
+                    StartDeadline = Time.unscaledTime + Mathf.Max(0.25f, clip.length / Source.pitch);
+                }
+                if (Source.isPlaying) { HasStarted = true; return true; }
+                return !HasStarted && Time.unscaledTime < StartDeadline;
+            }
         }
 
         private sealed class Handle : IGameSfxHandle
@@ -34,12 +58,21 @@ namespace WorkGame
             private readonly int version;
             public Handle(Voice voice) { this.voice = voice; version = voice.Version; }
             private bool Valid => voice != null && voice.Source != null && voice.Version == version;
-            public bool IsPlaying => Valid && (voice.Paused || voice.Source.isPlaying);
+            public bool IsPlaying => Valid && voice.UpdatePlayback();
             public void SetPaused(bool paused)
             {
                 if (!Valid || voice.Paused == paused) return;
                 voice.Paused = paused;
-                if (paused) voice.Source.Pause(); else voice.Source.UnPause();
+                if (paused)
+                {
+                    voice.PausedAt = Time.unscaledTime;
+                    if (voice.PlayRequested) voice.Source.Pause();
+                }
+                else if (voice.PlayRequested)
+                {
+                    voice.StartDeadline += Time.unscaledTime - voice.PausedAt;
+                    voice.Source.UnPause();
+                }
             }
             public void Dispose()
             {
@@ -75,7 +108,7 @@ namespace WorkGame
             {
                 if (candidate.Loop != loop) continue;
                 count++;
-                if (!candidate.Paused && !candidate.Source.isPlaying) { voice = candidate; break; }
+                if (!candidate.UpdatePlayback()) { voice = candidate; break; }
             }
             if (voice == null)
             {
@@ -90,14 +123,22 @@ namespace WorkGame
             voice.Version++;
             voice.Gain = Safe(sound.Volume, 0f, 1f);
             voice.Paused = false;
+            voice.PlayRequested = false;
+            voice.HasStarted = false;
             voice.Source.Stop();
             voice.Source.clip = sound.Clip;
             voice.Source.loop = loop;
             voice.Source.pitch = Safe(sound.Pitch, 0.5f, 2f);
             ApplyVolume(voice);
-            voice.Source.Play();
+            voice.UpdatePlayback();
             if (!loop) lastPlayed[sound] = now;
             return new Handle(voice);
+        }
+
+        public void Tick()
+        {
+            if (disposed) return;
+            foreach (var voice in voices) voice.UpdatePlayback();
         }
 
         public void SetVolume(float value, bool appliedOnMixer)

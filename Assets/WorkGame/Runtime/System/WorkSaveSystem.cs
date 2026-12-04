@@ -14,9 +14,17 @@ namespace WorkGame
 
     public sealed class PlayerPrefsSaveStore : IGameSaveStore
     {
+        private readonly Action requestFlush;
+        public PlayerPrefsSaveStore(Action requestFlush = null) => this.requestFlush = requestFlush;
+        private void Flush()
+        {
+            if (requestFlush != null) requestFlush();
+            else PlayerPrefs.Save();
+        }
         public string Read(string key) => PlayerPrefs.GetString(key, "");
         public void Write(string key, string json) { PlayerPrefs.SetString(key, json); PlayerPrefs.Save(); }
         public void Delete(string key) { PlayerPrefs.DeleteKey(key); PlayerPrefs.Save(); }
+        public void WriteCheckpoint(string key, string json) { PlayerPrefs.SetString(key, json); Flush(); }
     }
 
     // 현재 루프의 시작 JSON을 보관합니다. 수동 저장은 이 JSON만 복사합니다.
@@ -54,7 +62,8 @@ namespace WorkGame
         {
             Check(data);
             string json = JsonUtility.ToJson(data);
-            store.Write(Key(SaveSlot.Auto), json);
+            if (store is PlayerPrefsSaveStore prefs) prefs.WriteCheckpoint(Key(SaveSlot.Auto), json);
+            else store.Write(Key(SaveSlot.Auto), json);
             checkpoint = json;
         }
 
