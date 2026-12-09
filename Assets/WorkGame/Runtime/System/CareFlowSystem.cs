@@ -26,6 +26,8 @@ namespace WorkGame
             record.Promise.Id == id && record.State == CarePromiseState.Succeeded
             && Dialogue.WasCompleted("entry/" + record.Promise.TargetMonth));
         public bool IsPaused => work.IsPaused;
+        public bool IsEnding => Phase == CareFlowPhase.EndingChoice || Phase == CareFlowPhase.Ended;
+        public bool CanEnterCare => !disposed && Phase == CareFlowPhase.Report && work.Run.LastResult != null;
         public bool CanGoNext => !disposed && !IsPaused && Phase == CareFlowPhase.Free
             && care.CanPlan && care.IsPlanFull;
         public bool CanTalk => !disposed && !IsPaused && Phase == CareFlowPhase.Free && monthTalks.ContainsKey(care.Month)
@@ -68,7 +70,7 @@ namespace WorkGame
         // 급여 정산서를 닫고 육성 메인이 보인 시점에 한 번 호출합니다.
         public void EnterCare()
         {
-            if (disposed || Phase != CareFlowPhase.Report || work.Run.LastResult == null) return;
+            if (!CanEnterCare) return;
             CareStarting?.Invoke(); // 약속 결과·친밀도를 바꾸기 전에 시작 상태를 저장합니다.
             var result = work.Run.LastResult;
             LeaveKind = leave.GetKind(result.LeaveDifference);

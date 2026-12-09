@@ -6,7 +6,7 @@ using UnityEngine.Events;
 
 namespace WorkGame
 {
-    // Scene flow only. Work results, upgrades and month progression stay in their systems.
+    // 씬 표시와 전환 연출을 연결합니다. 진행 조건은 WorkSceneFlow, 게임 규칙은 각 System이 맡습니다.
     public sealed class WorkFlowRoot : MonoBehaviour
     {
         [SerializeField] private WorkRoot workRoot;
@@ -31,13 +31,10 @@ namespace WorkGame
         [SerializeField] private DiagonalTransitionView reportTransition;
         [SerializeField] private UnityEvent onRunFinished = new UnityEvent();
         private WorkSystem work;
-        private WorkPhase lastPhase;
-        private int lastMonth = -1;
-        private int finishedReportMonth = -1;
+        private WorkSceneFlow sceneFlow;
         private Coroutine reportTransitionRoutine;
         private DiagonalTransitionView activeReportTransition;
         private UnityAction reportCoveredHandler;
-        private bool reportTransitionPending;
 
         private void OnEnable()
         {
@@ -48,8 +45,8 @@ namespace WorkGame
             {
                 workRoot.RunStarted += Bind;
                 workRoot.GameFinished += FinishRun;
-                workRoot.CareFlowChanged += RefreshCareButtons;
-                if (workRoot.EndingView != null) workRoot.EndingView.SceneChanged += RefreshCareButtons;
+                workRoot.CareFlowChanged += RefreshCareScreen;
+                if (workRoot.EndingView != null) workRoot.EndingView.SceneChanged += RefreshCareScreen;
                 Bind(workRoot.System);
             }
             else ShowEmpty();
@@ -70,119 +67,104 @@ namespace WorkGame
             {
                 workRoot.RunStarted -= Bind;
                 workRoot.GameFinished -= FinishRun;
-                workRoot.CareFlowChanged -= RefreshCareButtons;
-                if (workRoot.EndingView != null) workRoot.EndingView.SceneChanged -= RefreshCareButtons;
+                workRoot.CareFlowChanged -= RefreshCareScreen;
+                if (workRoot.EndingView != null) workRoot.EndingView.SceneChanged -= RefreshCareScreen;
             }
-            if (work != null) work.Changed -= Refresh;
+            if (work != null) work.Changed -= OnWorkChanged;
             work = null;
+            sceneFlow = null;
         }
 
         private void Bind(WorkSystem system)
         {
             CancelReportTransition();
-            if (work != null) work.Changed -= Refresh;
+            if (work != null) work.Changed -= OnWorkChanged;
             work = system;
-            lastMonth = -1;
-            finishedReportMonth = work != null && work.Run.Month == workRoot.LoadedMonth
-                && workRoot.LoadedPoint.HasValue && workRoot.LoadedPoint != SavePoint.WorkStart
-                ? work.Run.Month : -1;
+            sceneFlow = work == null ? null : new WorkSceneFlow(work, workRoot.CareFlow,
+                monthReport != null, workRoot.Upgrades != null, workRoot.LoadedMonth, workRoot.LoadedPoint);
             if (work == null) { ShowEmpty(); return; }
-            work.Changed += Refresh;
-            Refresh();
+            work.Changed += OnWorkChanged;
+            OnWorkChanged();
         }
 
-        private void Refresh()
+        private void OnWorkChanged()
         {
-            // Once covered, allow the Care screen to replace work under the transition.
-            if (reportTransitionPending && (work == null || finishedReportMonth != work.Run.Month)) return;
-            if (work == null || (lastPhase == work.Run.Phase && lastMonth == work.Run.Month)) return;
-            lastPhase = work.Run.Phase;
-            lastMonth = work.Run.Month;
-            bool working = lastPhase == WorkPhase.Working;
-            bool afterWork = lastPhase == WorkPhase.AfterWork || lastPhase == WorkPhase.Finished;
-            bool ending = workRoot.CareFlow?.Phase == CareFlowPhase.EndingChoice || workRoot.CareFlow?.Phase == CareFlowPhase.Ended;
-            bool showReport = afterWork && !ending && monthReport != null && finishedReportMonth != lastMonth;
+            if (sceneFlow?.TryUpdateWorkStage() != true) return;
+            SynchronizeScene();
+        }
+
+        // 상태가 바뀐 시점에만 진행 명령을 실행합니다. 화면 갱신 자체는 게임을 진행하지 않습니다.
+        private void SynchronizeScene()
+        {
             workRoot.CloseUpgrades();
-            // 정산서가 업무 그룹 안에 있어도 확인할 때까지 부모를 표시합니다.
-            ShowGroups(workGroups, working || showReport);
-            if (monthReport != null)
-            {
-                if (showReport) monthReport.Open(work.Run.LastResult);
-                else monthReport.Hide();
-            }
-            if (afterWork && !showReport && !ending) workRoot.EnterCare();
-            RefreshCareButtons();
+            RefreshWorkScreen();
+            sceneFlow.EnterCareIfReady();
+            RefreshCareScreen();
         }
 
-        private void RefreshCareButtons()
+        private void RefreshWorkScreen()
         {
-            if (work == null) return;
-            var flow = workRoot.CareFlow;
-            bool intro = flow?.IsIntro == true;
-            bool ending = flow?.Phase == CareFlowPhase.EndingChoice || flow?.Phase == CareFlowPhase.Ended;
+            // 정산서가 업무 그룹 안에 있어도 확인할 때까지 부모를 표시합니다.
+            ShowGroups(workGroups, sceneFlow.ShowWork);
+            if (monthReport == null) return;
+            if (sceneFlow.ShowReport) monthReport.Open(work.Run.LastResult);
+            else monthReport.Hide();
+        }
+
+        private void RefreshCareScreen()
+        {
+            if (sceneFlow == null) return;
+            var care = workRoot.CareFlow;
+            bool intro = care?.IsIntro == true;
             bool endingRoom = workRoot.EndingView != null && workRoot.EndingView.IsOpen && workRoot.EndingView.RoomVisible;
-            if (ending) ShowGroups(workGroups, false);
-            bool afterWork = work.Run.Phase == WorkPhase.AfterWork || work.Run.Phase == WorkPhase.Finished;
-            bool reportDone = monthReport == null || finishedReportMonth == work.Run.Month;
-            WorkUi.Show(careBackgroundGroup, intro || endingRoom || (afterWork && reportDone && !ending));
-            if (endingRoom) careWindowView?.Show(CareLeaveKind.OnTime);
-            if (intro) careWindowView?.Show(CareLeaveKind.OnTime);
-            if (afterWork && reportDone && !ending && flow != null) careWindowView?.Show(flow.LeaveKind);
-            if (roomFurniture != null) roomFurniture.SetVisible(endingRoom || (afterWork && reportDone && !ending && flow != null));
+            if (sceneFlow.IsEnding) ShowGroups(workGroups, false);
+            WorkUi.Show(careBackgroundGroup, intro || endingRoom || sceneFlow.ShowCare);
+            if (endingRoom || intro) careWindowView?.Show(CareLeaveKind.OnTime);
+            else if (sceneFlow.ShowCare && care != null) careWindowView?.Show(care.LeaveKind);
+            if (roomFurniture != null) roomFurniture.SetVisible(endingRoom || (sceneFlow.ShowCare && care != null));
             if (careCharacterRoot != null)
             {
                 bool showCharacter = endingRoom ? workRoot.EndingView.CharacterVisible
-                    : intro ? flow.Dialogue.IsOpen && !flow.Dialogue.Line.HideCharacter
-                    : afterWork && reportDone && !ending && flow != null;
+                    : intro ? care.Dialogue.IsOpen && !care.Dialogue.Line.HideCharacter
+                    : sceneFlow.ShowCare && care != null;
                 if (careCharacterRoot.activeSelf != showCharacter) careCharacterRoot.SetActive(showCharacter);
             }
-            bool dialogueOpen = flow != null && flow.Dialogue.IsOpen;
-            ShowGroups(afterWorkGroups, afterWork && reportDone && !ending && !dialogueOpen);
-            bool free = !reportTransitionPending && afterWork && reportDone && (flow == null || flow.Phase == CareFlowPhase.Free);
-            if (upgradeButton != null) upgradeButton.interactable = free && workRoot.Upgrades != null;
-            if (nextMonthButton != null) nextMonthButton.interactable = free
-                && (flow != null ? flow.CanGoNext : work.Run.Phase == WorkPhase.AfterWork);
+            ShowGroups(afterWorkGroups, sceneFlow.ShowAfterWorkMenu);
+            if (upgradeButton != null) upgradeButton.interactable = sceneFlow.CanOpenUpgrades;
+            if (nextMonthButton != null) nextMonthButton.interactable = sceneFlow.CanAdvanceMonth;
         }
 
         public void OpenUpgrades()
         {
-            if (reportTransitionPending) return;
-            if (workRoot == null || work == null || workRoot.Upgrades == null) return;
-            if (monthReport != null && monthReport.IsOpen) return;
-            if (work.Run.Phase == WorkPhase.AfterWork || work.Run.Phase == WorkPhase.Finished) workRoot.OpenUpgrades();
+            if (sceneFlow?.CanOpenUpgrades == true) workRoot.OpenUpgrades();
         }
 
         public void StartNextMonth()
         {
-            if (reportTransitionPending) return;
-            if (workRoot == null || work == null) return;
-            if (work.Run.Phase != WorkPhase.AfterWork && !(work.Run.Phase == WorkPhase.Finished && workRoot.Care != null)) return;
-            if (monthReport != null && finishedReportMonth != work.Run.Month) return;
-            if (workRoot.CareFlow != null && !workRoot.CareFlow.CanGoNext) return;
+            if (sceneFlow?.CanAdvanceMonth != true) return;
             workRoot.CloseUpgrades();
             workRoot.StartNextMonth();
         }
 
         private void FinishReport()
         {
-            if (work == null || reportTransitionPending || finishedReportMonth == work.Run.Month) return;
+            if (sceneFlow == null || !sceneFlow.ShowReport || sceneFlow.TransitionPending) return;
             if (reportTransition != null && reportTransition.isActiveAndEnabled)
             {
-                reportTransitionPending = true;
+                if (!sceneFlow.TryBeginReportTransition()) return;
                 activeReportTransition = reportTransition;
-                RefreshCareButtons();
-                reportTransitionRoutine = StartCoroutine(PlayReportTransition(work, work.Run.Month));
+                RefreshCareScreen();
+                reportTransitionRoutine = StartCoroutine(PlayReportTransition(sceneFlow, sceneFlow.Month));
                 return;
             }
             CompleteReport();
         }
 
-        private IEnumerator PlayReportTransition(WorkSystem source, int month)
+        private IEnumerator PlayReportTransition(WorkSceneFlow source, int month)
         {
             reportCoveredHandler = () =>
             {
-                if (work == source && work.Run.Month == month
-                    && (work.Run.Phase == WorkPhase.AfterWork || work.Run.Phase == WorkPhase.Finished))
+                if (sceneFlow == source && source.IsCurrentReport(month))
                     CompleteReport();
             };
             activeReportTransition.Covered.AddListener(reportCoveredHandler);
@@ -196,18 +178,16 @@ namespace WorkGame
             reportTransitionRoutine = null;
             RemoveReportCoveredListener();
             activeReportTransition = null;
-            reportTransitionPending = false;
-            if (work == source && work.Run.Month == month
-                && (work.Run.Phase == WorkPhase.AfterWork || work.Run.Phase == WorkPhase.Finished))
+            sceneFlow?.EndReportTransition();
+            if (sceneFlow == source && source.IsCurrentReport(month))
             {
                 // Also proceed if the transition was interrupted before reaching full cover.
                 CompleteReport();
-                RefreshCareButtons();
+                RefreshCareScreen();
             }
             else
             {
-                lastMonth = -1;
-                Refresh();
+                OnWorkChanged();
             }
         }
 
@@ -218,7 +198,7 @@ namespace WorkGame
             RemoveReportCoveredListener();
             if (activeReportTransition != null) activeReportTransition.HideImmediate();
             activeReportTransition = null;
-            reportTransitionPending = false;
+            sceneFlow?.EndReportTransition();
         }
 
         private void RemoveReportCoveredListener()
@@ -230,11 +210,9 @@ namespace WorkGame
 
         private void CompleteReport()
         {
-            if (work == null || finishedReportMonth == work.Run.Month) return;
-            finishedReportMonth = work.Run.Month;
-            lastMonth = -1;
-            Refresh();
-            if (work.Run.Phase == WorkPhase.Finished && workRoot.Care == null) onRunFinished.Invoke();
+            if (sceneFlow?.CompleteReport() != true) return;
+            SynchronizeScene();
+            if (sceneFlow.WorkOnlyFinished) onRunFinished.Invoke();
         }
 
         private void FinishRun()
@@ -247,7 +225,7 @@ namespace WorkGame
             ShowGroups(workGroups, false);
             ShowGroups(afterWorkGroups, false);
             if (nextMonthButton != null) nextMonthButton.interactable = false;
-            RefreshCareButtons();
+            RefreshCareScreen();
             onRunFinished.Invoke();
         }
 

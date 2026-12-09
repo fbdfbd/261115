@@ -28,6 +28,7 @@ namespace WorkGame.Tests
         private CareConfigSO careConfig;
         private MemoryStore store;
         private WorkSaveSystem saves;
+        private CareConfigSO sceneCareConfig;
 
         [SetUp]
         public void SetUp()
@@ -54,10 +55,13 @@ namespace WorkGame.Tests
         [TearDown]
         public void TearDown()
         {
+            var sceneFlow = owner.GetComponent<WorkFlowRoot>();
+            if (sceneFlow != null) Invoke(sceneFlow, "OnDisable");
             Invoke(root, "OnDisable");
             Invoke(root, "OnDestroy");
             Object.DestroyImmediate(owner);
             EditorSceneManager.ClosePreviewScene(preview);
+            if (sceneCareConfig != null) Object.DestroyImmediate(sceneCareConfig);
         }
 
         // 육성 연결 여부와 관계없이 새 회차를 시작하고 업무 시작점을 자동 저장한다.
@@ -200,6 +204,99 @@ namespace WorkGame.Tests
             Assert.That(root.CarePresenter.System, Is.SameAs(root.Care));
             Assert.That(root.System.Run.Phase, Is.EqualTo(WorkPhase.AfterWork));
             Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Dialogue).Or.EqualTo(CareFlowPhase.Free));
+        }
+
+        // 정산 화면을 갱신해도 확인 전에는 육성에 진입하지 않는다.
+        [Test]
+        public void SceneKeepsReportVisibleUntilConfirmation()
+        {
+            var scene = CreateSceneFlow(out var report, out var workGroup, out var careGroup);
+            root.StartRun();
+            root.System.AddTime(root.System.MonthSeconds);
+            root.LeaveWork();
+
+            Invoke(scene, "RefreshCareScreen");
+            Invoke(scene, "RefreshCareScreen");
+
+            Assert.That(report.IsOpen, Is.True);
+            Assert.That(workGroup.alpha, Is.EqualTo(1));
+            Assert.That(careGroup.alpha, Is.Zero);
+            Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Report));
+        }
+
+        // 정산 확인 후 화면을 재연결해도 정산서를 다시 열거나 시작 효과를 반복하지 않는다.
+        [Test]
+        public void SceneReconnectKeepsConfirmedReportClosed()
+        {
+            var scene = CreateSceneFlow(out var report, out var workGroup, out var careGroup);
+            root.StartRun();
+            root.System.AddTime(root.System.MonthSeconds);
+            root.LeaveWork();
+            int starts = 0;
+            root.CareFlow.CareStarting += () => starts++;
+
+            Invoke(scene, "FinishReport");
+            Invoke(scene, "FinishReport");
+            Invoke(scene, "OnDisable");
+            Invoke(scene, "OnEnable");
+
+            Assert.That(starts, Is.EqualTo(1));
+            Assert.That(report.IsOpen, Is.False);
+            Assert.That(workGroup.alpha, Is.Zero);
+            Assert.That(careGroup.alpha, Is.EqualTo(1));
+            Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Free));
+        }
+
+        // 육성 결과 확인 후 다음 달 업무로 돌아가고 새 정산은 다시 확인을 요구한다.
+        [Test]
+        public void SceneReturnsToWorkAfterCareAndRequiresNextMonthsReport()
+        {
+            var scene = CreateSceneFlow(out var report, out var workGroup, out var careGroup);
+            root.StartRun();
+            root.System.AddTime(root.System.MonthSeconds);
+            root.LeaveWork();
+            Invoke(scene, "FinishReport");
+            for (int slot = 0; slot < CareSystem.SlotCount; slot++)
+                Assert.That(root.Care.SetLesson(slot, CareSystem.RestId), Is.True);
+
+            scene.StartNextMonth();
+            Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Result));
+            root.ContinueAfterCare();
+
+            Assert.That(root.System.Run.Month, Is.EqualTo(2));
+            Assert.That(workGroup.alpha, Is.EqualTo(1));
+            Assert.That(careGroup.alpha, Is.Zero);
+            Assert.That(report.IsOpen, Is.False);
+
+            root.System.AddTime(root.System.MonthSeconds);
+            root.LeaveWork();
+
+            Assert.That(report.IsOpen, Is.True);
+            Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Report));
+        }
+
+        private WorkFlowRoot CreateSceneFlow(out WorkMonthReportView report,
+            out CanvasGroup workGroup, out CanvasGroup careGroup)
+        {
+            sceneCareConfig = ScriptableObject.CreateInstance<CareConfigSO>();
+            Set("careConfig", sceneCareConfig);
+            workGroup = CreateGroup("Work");
+            careGroup = CreateGroup("Care");
+            report = workGroup.gameObject.AddComponent<WorkMonthReportView>();
+            var scene = owner.AddComponent<WorkFlowRoot>();
+            typeof(WorkFlowRoot).GetField("workRoot", Private).SetValue(scene, root);
+            typeof(WorkFlowRoot).GetField("workGroups", Private).SetValue(scene, new List<CanvasGroup> { workGroup });
+            typeof(WorkFlowRoot).GetField("careBackgroundGroup", Private).SetValue(scene, careGroup);
+            typeof(WorkFlowRoot).GetField("monthReport", Private).SetValue(scene, report);
+            Invoke(scene, "OnEnable");
+            return scene;
+        }
+
+        private CanvasGroup CreateGroup(string name)
+        {
+            var group = new GameObject(name, typeof(RectTransform), typeof(CanvasGroup));
+            group.transform.SetParent(owner.transform, false);
+            return group.GetComponent<CanvasGroup>();
         }
 
         private void Set(string field, object value) => typeof(WorkRoot).GetField(field, Private).SetValue(root, value);
