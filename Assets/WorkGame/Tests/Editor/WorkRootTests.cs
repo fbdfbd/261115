@@ -206,6 +206,25 @@ namespace WorkGame.Tests
             Assert.That(root.CareFlow.Phase, Is.EqualTo(CareFlowPhase.Dialogue).Or.EqualTo(CareFlowPhase.Free));
         }
 
+        // 육성을 연결하지 않은 실제 Root 경로도 자동 저장을 읽고 업무 시작점으로 복원한다.
+        [Test]
+        public void WorkOnlyRootRestoresItsAutomaticCheckpoint()
+        {
+            Set("careConfig", null);
+            root.StartRun();
+            var previous = root.System;
+            root.System.AddTime(10);
+
+            Assert.That(root.LoadAuto(), Is.True, root.SaveError);
+
+            Assert.That(root.System, Is.Not.SameAs(previous));
+            Assert.That(root.Care, Is.Null);
+            Assert.That(root.CareFlow, Is.Null);
+            Assert.That(root.LoadedPoint, Is.EqualTo(SavePoint.WorkStart));
+            Assert.That(root.System.Run.Seconds, Is.Zero);
+            Assert.That(root.System.Run.Phase, Is.EqualTo(WorkPhase.Working));
+        }
+
         // 정산 화면을 갱신해도 확인 전에는 육성에 진입하지 않는다.
         [Test]
         public void SceneKeepsReportVisibleUntilConfirmation()
