@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -45,23 +43,18 @@ namespace WorkGame
         [Header("엔딩 — 다른 전환 그룹 바깥에 배치한 전용 View")]
         [SerializeField] private CareEndingView careEndingView;
         [SerializeField] private CareEndingChoiceView careEndingChoiceView;
-        private WorkUpgradePresenter upgradePresenter;
-        private CareStatusPresenter careStatusPresenter;
-        private CareFurniturePresenter careFurniturePresenter;
-        private CareDialoguePresenter careDialoguePresenter;
-        private CareSchedulePresenter careSchedulePresenter;
-        private CareEndingPresenter careEndingPresenter;
-        private CareMonthReportPresenter careMonthReportPresenter;
-        private CareEndingChoicePresenter careEndingChoicePresenter;
+        private WorkRunSession run;
+        private WorkPresentationSession presentation;
+        private WorkSaveFlushScheduler saveFlush;
         private Func<string, bool> dialogueReadCheck;
         private Func<string, bool> endingReadCheck;
         private readonly HashSet<string> readEndings = new HashSet<string>();
         private WorkSaveSystem saves;
-        private bool saveFlushPending;
-        private Coroutine saveFlushRoutine;
         private WorkSaveSession saveSession;
         private bool returningToTitle;
-        public WorkSaveSystem Saves => saves ?? (saves = new WorkSaveSystem(new PlayerPrefsSaveStore(QueueSaveFlush)));
+        public WorkSaveSystem Saves => saves ?? (saves = new WorkSaveSystem(new PlayerPrefsSaveStore(SaveFlush.Queue)));
+        private WorkSaveFlushScheduler SaveFlush => saveFlush
+            ?? (saveFlush = new WorkSaveFlushScheduler(this, ReportSaveError));
         public SavePoint? LoadedPoint { get; private set; }
         public int LoadedMonth { get; private set; }
         public string SaveError { get; private set; }
@@ -97,14 +90,7 @@ namespace WorkGame
         private void OnEnable()
         {
             if (careEndingView != null) careEndingView.TitleRequested += ReturnToTitle;
-            Presenter?.Connect(); upgradePresenter?.Connect();
-            careStatusPresenter?.Connect();
-            careFurniturePresenter?.Connect();
-            careDialoguePresenter?.Connect();
-            careSchedulePresenter?.Connect();
-            careEndingPresenter?.Connect();
-            careMonthReportPresenter?.Connect();
-            careEndingChoicePresenter?.Connect();
+            presentation?.Connect();
             if (upgradeView != null) upgradeView.Closed += OnUpgradeClosed;
         }
         private void Update() => System?.AddTime(Time.unscaledDeltaTime);
@@ -113,52 +99,28 @@ namespace WorkGame
             FlushPendingSaves();
             if (careEndingView != null) careEndingView.TitleRequested -= ReturnToTitle;
             if (upgradeView != null) upgradeView.Closed -= OnUpgradeClosed;
-            careStatusPresenter?.Disconnect();
-            careFurniturePresenter?.Disconnect();
-            careDialoguePresenter?.Disconnect();
-            careSchedulePresenter?.Disconnect();
-            careEndingPresenter?.Disconnect();
-            careMonthReportPresenter?.Disconnect();
-            careEndingChoicePresenter?.Disconnect();
-            upgradePresenter?.Disconnect(); Presenter?.Disconnect();
+            presentation?.Disconnect();
         }
-        private void OnDestroy() { FlushPendingSaves(); DisposeRun(); }
-        private void OnApplicationFocus(bool focused) { if (!focused) { Presenter?.StopHold(); FlushPendingSaves(); } }
-        private void OnApplicationPause(bool paused) { if (paused) { Presenter?.StopHold(); FlushPendingSaves(); } }
-        private void OnApplicationQuit() => FlushPendingSaves();
-
-        private void QueueSaveFlush()
+        private void OnDestroy()
         {
-            saveFlushPending = true;
-            if (!isActiveAndEnabled) { FlushPendingSaves(); return; }
-            if (saveFlushRoutine == null) saveFlushRoutine = StartCoroutine(FlushWhenCovered());
+            FlushPendingSaves();
+            DisposeRun();
         }
-
-        private IEnumerator FlushWhenCovered()
+        private void OnApplicationFocus(bool focused)
         {
-            // Keep disk IO out of the notification that also builds the work UI.
-            yield return null;
-            var transitions = FindObjectsByType<DiagonalTransitionView>(FindObjectsSortMode.None);
-            bool sweeping;
-            do
-            {
-                sweeping = false;
-                foreach (var transition in transitions)
-                    if (transition != null && transition.isActiveAndEnabled
-                        && transition.IsPlaying && !transition.IsCovered) { sweeping = true; break; }
-                if (sweeping) yield return null;
-            } while (sweeping);
-            saveFlushRoutine = null;
+            if (focused) return;
+            Presenter?.StopHold();
             FlushPendingSaves();
         }
-
-        private void FlushPendingSaves()
+        private void OnApplicationPause(bool paused)
         {
-            if (saveFlushRoutine != null) { StopCoroutine(saveFlushRoutine); saveFlushRoutine = null; }
-            if (!saveFlushPending) return;
-            try { PlayerPrefs.Save(); saveFlushPending = false; }
-            catch (Exception error) { ReportSaveError(error); }
+            if (!paused) return;
+            Presenter?.StopHold();
+            FlushPendingSaves();
         }
+        private void OnApplicationQuit() => FlushPendingSaves();
+
+        private void FlushPendingSaves() => saveFlush?.Flush();
 
         public void StartRun()
         {
@@ -168,107 +130,81 @@ namespace WorkGame
         private bool BuildRun(GameSaveData saved)
         {
             if (config == null) { Debug.LogError("WorkConfig is missing.", this); return false; }
-            WorkSystem next = null;
-            CareSystem nextCare = null;
-            CareFlowSystem nextCareFlow = null;
-            WorkUpgradeSystem nextUpgrades = null;
             int runSeed = saved != null ? saved.Seed : useFixedSeed ? seed : UnityEngine.Random.Range(0, int.MaxValue);
+            WorkRunSession next;
             try
             {
-                next = config.CreateSystem(runSeed);
-                if (saved != null) next.RestoreSave(saved.Work);
-                if (upgradeTree != null)
-                {
-                    var nodes = upgradeTree.CreateNodes().ToArray();
-                    if (saved == null)
-                    {
-                        var knownIds = nodes.Select(node => node.Id).ToHashSet();
-                        next.InheritUpgrades(Saves.GetInheritedUpgrades().Where(knownIds.Contains));
-                    }
-                    if (next.Run.BoughtUpgrades.Any(id => !nodes.Any(node => node.Id == id)))
-                        throw new ArgumentException("저장된 강화 노드를 찾을 수 없습니다.");
-                    next.Fax.SetSecondsPerPaper(upgradeTree.FaxSeconds);
-                    nextUpgrades = new WorkUpgradeSystem(next, nodes);
-                }
-                else if (next.Run.BoughtUpgrades.Count > 0) throw new ArgumentException("강화 트리 SO가 필요합니다.");
-                if (saved != null && (saved.Care != null) != (careConfig != null))
-                    throw new ArgumentException("저장 당시와 육성 설정이 다릅니다.");
-                if (careConfig != null)
-                {
-                    nextCare = careConfig.CreateSystem(next);
-                    nextCareFlow = new CareFlowSystem(next, nextCare, careConfig.CreateDialogues());
-                    if (saved != null)
-                    {
-                        nextCare.RestoreSave(saved.Care);
-                        nextCareFlow.RestoreSave(saved.Flow, saved.Point);
-                    }
-                }
-                if (saved != null) Saves.UseCheckpoint(saved);
+                next = WorkRunSession.Create(config, upgradeTree, careConfig, Saves, runSeed, saved);
             }
-            catch (Exception e)
+            catch (Exception error)
             {
-                nextCareFlow?.Dispose();
-                nextCare?.Dispose();
-                next?.Dispose();
-                ReportSaveError(e);
+                ReportSaveError(error);
                 return false;
             }
+
             DisposeRun();
-            System = next;
-            Care = nextCare;
-            CareFlow = nextCareFlow;
-            Upgrades = nextUpgrades;
-            if (Upgrades != null) Upgrades.Changed += SaveUpgrades;
+            run = next;
+            System = run.Work;
+            Care = run.Care;
+            CareFlow = run.CareFlow;
+            Upgrades = run.Upgrades;
             LoadedPoint = saved?.Point;
             LoadedMonth = saved?.Work.Month ?? 0;
             SaveError = null;
-            saveSession = new WorkSaveSession(Saves, runSeed, System, Care, CareFlow, saved != null);
+            ConnectRunEvents();
+            saveSession = new WorkSaveSession(Saves, run.Seed, System, Care, CareFlow, saved != null);
             saveSession.Failed += ReportSaveError;
-            if (Care != null)
+
+            presentation = new WorkPresentationSession(run, CreatePresentationViews(), config,
+                careConfig, CreateFeedback(run.Seed), WasEndingRead);
+            Presenter = presentation.Work;
+            CarePresenter = presentation.Care;
+            presentation.FurnitureRequested += RequestFurniture;
+            presentation.EndingReadCompleted += OnEndingRead;
+            if (CarePresenter != null)
             {
-                CareFlow.Changed += OnCareFlowChanged;
-                CareFlow.Finished += OnGameFinished;
-                CareFlow.Blocked += OnCareBlocked;
-                CareFlow.Dialogue.SetReadCheck(WasDialogueRead);
-                CareFlow.Dialogue.ReadCompleted += OnDialogueRead;
-                CarePresenter = new CarePresenter(Care, CareFlow);
                 CarePresenter.MonthFinished += ShowCareMonth;
                 CarePresenter.EndingReady += ShowCareEnding;
-                careStatusPresenter = new CareStatusPresenter(Care, CareFlow, careHudView, careStatusView, careConfig);
-                careStatusPresenter.FurnitureRequested += RequestFurniture;
-                careStatusPresenter.Connect();
-                careFurniturePresenter = new CareFurniturePresenter(System, CarePresenter, CareFlow,
-                    careFurnitureView, furnitureButton, careConfig);
-                careFurniturePresenter.Connect();
-                careDialoguePresenter = new CareDialoguePresenter(System, CareFlow, careDialogueView);
-                careDialoguePresenter.Connect();
-                careSchedulePresenter = new CareSchedulePresenter(System, CarePresenter, CareFlow,
-                    careScheduleView, scheduleButton, careConfig);
-                careSchedulePresenter.Connect();
-                careEndingPresenter = new CareEndingPresenter(Care, System, careEndingView, careConfig, CareFlow,
-                    careDialogueView, WasEndingRead);
-                careEndingPresenter.ReadCompleted += OnEndingRead;
-                careEndingPresenter.Connect();
-                careEndingChoicePresenter = new CareEndingChoicePresenter(Care, CareFlow, careEndingChoiceView, careConfig, WasEndingRead);
-                careEndingChoicePresenter.Connect();
-                careMonthReportPresenter = new CareMonthReportPresenter(Care, CareFlow, careMonthReportView, careConfig);
-                careMonthReportPresenter.Connect();
             }
-            var categories = config.Plan.Batches.Select(x => x.Category).Distinct();
-            Presenter = new WorkPresenter(System, menuView, hudView, deskView, paperView, categories,
-                CreateFeedback(runSeed), feedbackView, faxView);
-            Presenter.Connect();
-            if (Upgrades != null && upgradeView != null)
-            {
-                upgradePresenter = new WorkUpgradePresenter(System, Upgrades, upgradeView);
-                upgradePresenter.Connect();
-            }
+            presentation.Connect();
             if (saved == null && (careDialogueView == null || CareFlow == null || !CareFlow.StartIntro())) System.StartRun();
             RunStarted?.Invoke(System);
             if (saved?.Point == SavePoint.CareStart) EnterCare();
             else if (saved?.Point == SavePoint.EndingChoice) CareFlow.ResumeEndingChoice();
             return true;
         }
+
+        private void ConnectRunEvents()
+        {
+            if (Upgrades != null) Upgrades.Changed += SaveUpgrades;
+            if (CareFlow == null) return;
+            CareFlow.Changed += OnCareFlowChanged;
+            CareFlow.Finished += OnGameFinished;
+            CareFlow.Blocked += OnCareBlocked;
+            CareFlow.Dialogue.SetReadCheck(WasDialogueRead);
+            CareFlow.Dialogue.ReadCompleted += OnDialogueRead;
+        }
+
+        private WorkPresentationSession.Views CreatePresentationViews() => new WorkPresentationSession.Views
+        {
+            Menu = menuView,
+            Hud = hudView,
+            Desk = deskView,
+            Paper = paperView,
+            Feedback = feedbackView,
+            Fax = faxView,
+            Upgrades = upgradeView,
+            CareHud = careHudView,
+            CareStatus = careStatusView,
+            Furniture = careFurnitureView,
+            FurnitureButton = furnitureButton,
+            Dialogue = careDialogueView,
+            Schedule = careScheduleView,
+            ScheduleButton = scheduleButton,
+            MonthReport = careMonthReportView,
+            Ending = careEndingView,
+            EndingChoice = careEndingChoiceView
+        };
 
         // 수동 슬롯 번호는 1~4입니다. 자동 슬롯을 포함해 총 5칸입니다.
         public bool SaveManual(int slot)
@@ -374,7 +310,7 @@ namespace WorkGame
         public void SetEndingReadCheck(Func<string, bool> check)
         {
             endingReadCheck = check;
-            careEndingChoicePresenter?.Refresh();
+            presentation?.RefreshEndingChoices();
         }
         private bool WasEndingRead(string id) => readEndings.Contains(id) || Saves.WasEndingRead(id) || (endingReadCheck?.Invoke(id) ?? false);
         private void OnEndingRead(string id)
@@ -390,11 +326,11 @@ namespace WorkGame
             careEndingView?.SetInputBlocked(blocked);
         }
         public void ClearCareLesson(int slot) => CarePresenter?.ClearLesson(slot);
-        public void OpenSchedule() => careSchedulePresenter?.Open();
+        public void OpenSchedule() => presentation?.OpenSchedule();
         private void OnCareFlowChanged() => CareFlowChanged?.Invoke();
         private void OnCareBlocked(string message) => CareBlocked?.Invoke(message);
         private void OnGameFinished() => GameFinished?.Invoke();
-        public void OpenFurniture() => careFurniturePresenter?.Open();
+        public void OpenFurniture() => presentation?.OpenFurniture();
         private void RequestFurniture()
         {
             OpenFurniture();
@@ -432,35 +368,23 @@ namespace WorkGame
         {
             saveSession?.Dispose();
             saveSession = null;
-            careEndingChoicePresenter?.Dispose();
-            careEndingChoicePresenter = null;
-            careMonthReportPresenter?.Dispose();
-            careMonthReportPresenter = null;
-            if (careEndingPresenter != null) careEndingPresenter.ReadCompleted -= OnEndingRead;
-            careEndingPresenter?.Dispose();
-            careEndingPresenter = null;
-            careSchedulePresenter?.Dispose();
-            careSchedulePresenter = null;
-            careDialoguePresenter?.Dispose();
-            careDialoguePresenter = null;
-            if (CareFlow != null) CareFlow.Dialogue.ReadCompleted -= OnDialogueRead;
-            careFurniturePresenter?.Dispose();
-            careFurniturePresenter = null;
-            careStatusPresenter?.Dispose();
-            careStatusPresenter = null;
-            CareFlow?.Dispose();
-            CareFlow = null;
-            CarePresenter?.Dispose();
-            CarePresenter = null;
-            Care?.Dispose();
-            Care = null;
-            upgradePresenter?.Dispose();
-            upgradePresenter = null;
             if (Upgrades != null) Upgrades.Changed -= SaveUpgrades;
-            Upgrades = null;
-            Presenter?.Dispose();
-            System?.Dispose();
+            if (CareFlow != null)
+            {
+                CareFlow.Changed -= OnCareFlowChanged;
+                CareFlow.Finished -= OnGameFinished;
+                CareFlow.Blocked -= OnCareBlocked;
+                CareFlow.Dialogue.ReadCompleted -= OnDialogueRead;
+            }
+            presentation?.Dispose();
+            presentation = null;
+            run?.Dispose();
+            run = null;
             Presenter = null;
+            CarePresenter = null;
+            CareFlow = null;
+            Care = null;
+            Upgrades = null;
             System = null;
         }
     }
