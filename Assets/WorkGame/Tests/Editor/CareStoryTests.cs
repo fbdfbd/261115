@@ -53,7 +53,8 @@ namespace WorkGame.Tests
             {
                 Work.AddTime(Work.MonthSeconds);
                 Assert.That(Work.LeaveWork(), Is.True);
-                Flow.EnterCare(); Drain();
+                Flow.EnterCare();
+                Drain();
                 for (int i = 0; i < 4; i++) Assert.That(Care.SetLesson(i, lesson), Is.True);
                 Assert.That(Flow.GoNext(), Is.True);
             }
@@ -74,20 +75,25 @@ namespace WorkGame.Tests
             public void Dispose() { Flow.Dispose(); Care.Dispose(); Work.Dispose(); }
         }
 
+        // 스토리가 없는 달은 진행하고 여러 스토리는 등록 순서대로 재생한다.
         [Test]
         public void MonthsWithoutStoriesAdvanceNormallyAndMultipleStoriesKeepRegistrationOrder()
         {
             var data = Data(2);
             data.Stories = data.Stories.Concat(new[] { new CareStoryData { Id = "second", Month = 2, Dialogue = "reply" } }).ToArray();
             using var run = new Run(data);
-            run.BeginResult(); run.Flow.ConfirmResult();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
             Assert.That(run.Work.Run.Month, Is.EqualTo(2));
             Assert.That(run.Flow.HasStoryUnlock("nameplate"), Is.False);
-            run.BeginResult(); run.Flow.ConfirmResult();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("story"));
             Assert.That(run.Flow.WillAdvanceAfterDialogue, Is.False);
-            run.Flow.Dialogue.Next(); run.Flow.Dialogue.Choose(1);
-            run.Flow.Dialogue.Next(); run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Choose(1);
+            run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Next();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("reply"));
             Assert.That(run.Flow.WillAdvanceAfterDialogue, Is.True);
             Assert.That(run.Flow.Dialogue.WasCompleted("story/test"), Is.True);
@@ -98,6 +104,7 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.Dialogue.WasCompleted("story/second"), Is.True);
         }
 
+        // 이벤트 종료 전환은 실제 월 종료 시점까지 기다린다.
         [TestCase(3, true)]
         [TestCase(4, true)]
         [TestCase(6, false)]
@@ -108,7 +115,8 @@ namespace WorkGame.Tests
                 Path.Combine(Application.dataPath, "WorkGame/Samples/CareDialogue.json")));
             foreach (var dialogue in data.Dialogues) dialogue.Choices ??= Array.Empty<CareDialogueChoice>();
             using var run = new Run(data);
-            run.ReachResult(month); run.Flow.ConfirmResult();
+            run.ReachResult(month);
+            run.Flow.ConfirmResult();
             Assert.That(run.Flow.WillAdvanceAfterDialogue, Is.EqualTo(expected));
             if (month != 6) return;
             while (run.Flow.IsStoryPlaying)
@@ -127,6 +135,7 @@ namespace WorkGame.Tests
             Assert.That(run.Work.Run.Month, Is.EqualTo(7));
         }
 
+        // 결과 확인과 선택지 응답이 끝난 뒤 업무를 시작한다.
         [Test]
         public void StoryWaitsForResultConfirmationAndChoiceReplyBeforeWork()
         {
@@ -135,7 +144,8 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.Dialogue.IsOpen, Is.False);
             run.Flow.ConfirmResult();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("story"));
-            run.Flow.Dialogue.Next(); run.Flow.Dialogue.Choose(0);
+            run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Choose(0);
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("reply"));
             Assert.That(run.Work.Run.Month, Is.EqualTo(1));
             Assert.That(run.Flow.HasStoryUnlock("nameplate"), Is.False);
@@ -149,6 +159,7 @@ namespace WorkGame.Tests
             Assert.That(run.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(30));
         }
 
+        // 최고 세부 능력치 보상은 동률 순서와 상한을 따른다.
         [TestCase(20, 20, 30, 20)]
         [TestCase(20, 21, 20, 31)]
         [TestCase(296, 296, 300, 296)]
@@ -156,24 +167,32 @@ namespace WorkGame.Tests
         public void HighestDetailStatUsesDefinitionOrderAndExistingCap(int logic, int research, int expectedLogic, int expectedResearch)
         {
             using var run = new Run(Data(), logic, research);
-            run.BeginResult(); run.Flow.ConfirmResult(); run.Drain();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
+            run.Drain();
             Assert.That(run.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(expectedLogic));
             Assert.That(run.Care.Run.GetStat(CareStat.Research), Is.EqualTo(expectedResearch));
         }
 
+        // 스토리 보상은 수업 후 능력치를 기준으로 하며 중립 선택에는 보상이 없다.
         [Test]
         public void RewardUsesStatsAfterTheScheduleAndNeutralChoiceHasNoReward()
         {
             using var run = new Run(Data(), 10, 20);
-            run.BeginResult("home"); run.Flow.ConfirmResult(); run.Drain();
+            run.BeginResult("home");
+            run.Flow.ConfirmResult();
+            run.Drain();
             Assert.That(run.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(32));
             Assert.That(run.Care.Run.GetStat(CareStat.Research), Is.EqualTo(20));
             using var neutral = new Run(Data());
-            neutral.BeginResult(); neutral.Flow.ConfirmResult(); neutral.Drain(1);
+            neutral.BeginResult();
+            neutral.Flow.ConfirmResult();
+            neutral.Drain(1);
             Assert.That(neutral.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(20));
             Assert.That(neutral.Flow.Dialogue.History.Count(x => x.IsChoice), Is.EqualTo(1));
         }
 
+        // 같은 달에는 스토리를 마친 뒤 약속을 제안한다.
         [Test]
         public void StoryPrecedesPromiseOfferInTheSameMonth()
         {
@@ -184,10 +203,13 @@ namespace WorkGame.Tests
             data.Promises = new[] { new CarePromiseData { Id = "promise", OfferMonth = 6, TargetMonth = 7, Condition = "NoOvertime",
                 OfferDialogue = "offer", SuccessDialogue = "success", FailureDialogue = "failure" } };
             using var run = new Run(data);
-            run.ReachResult(6); run.Flow.ConfirmResult();
+            run.ReachResult(6);
+            run.Flow.ConfirmResult();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("story"));
-            run.Flow.Dialogue.Next(); run.Flow.Dialogue.Choose(0);
-            run.Flow.Dialogue.Next(); run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Choose(0);
+            run.Flow.Dialogue.Next();
+            run.Flow.Dialogue.Next();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("offer"));
             Assert.That(run.Work.Run.Month, Is.EqualTo(6));
             run.Flow.Dialogue.Choose(0);
@@ -195,6 +217,7 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.Promises.Records.Single().State, Is.EqualTo(CarePromiseState.Accepted));
         }
 
+        // 연출 차단과 읽은 대사 건너뛰기는 선택·효과를 중복 처리하지 않는다.
         [Test]
         public void PresentationBlockingAndReadSkipDoNotBypassChoicesOrRepeatEffects()
         {
@@ -202,7 +225,8 @@ namespace WorkGame.Tests
             run.Flow.Dialogue.SetReadCheck(_ => true);
             int immediateLines = 0;
             run.Flow.Dialogue.LineEntered += (_, immediate) => { if (immediate) immediateLines++; };
-            run.BeginResult(); run.Flow.ConfirmResult();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
             run.Flow.Dialogue.SetPresentationBlocked(true);
             Assert.That(run.Flow.Dialogue.Next(), Is.False);
             Assert.That(run.Flow.Dialogue.Skip(), Is.False);
@@ -218,11 +242,14 @@ namespace WorkGame.Tests
             Assert.That(run.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(30));
         }
 
+        // 저장 복원은 해금·선택·보상을 유지하고 효과를 다시 적용하지 않는다.
         [Test]
         public void SaveRestoresUnlocksChoicesAndRewardWithoutReapplyingThem()
         {
             using var run = new Run(Data());
-            run.BeginResult(); run.Flow.ConfirmResult(); run.Drain();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
+            run.Drain();
             var saved = JsonUtility.FromJson<GameSaveData>(JsonUtility.ToJson(run.Save(SavePoint.WorkStart)));
             using var loaded = new Run(Data(), saved: saved);
             Assert.That(loaded.Flow.HasStoryUnlock("nameplate"), Is.True);
@@ -234,33 +261,42 @@ namespace WorkGame.Tests
             Assert.That(fresh.Flow.HasStoryUnlock("nameplate"), Is.False);
         }
 
+        // 육성 시작점 복원은 미확정 보상을 취소하며 이전 저장 형식도 허용한다.
         [Test]
         public void CareCheckpointRollsBackPendingRewardAndOldSavesNeedNoUnlockField()
         {
             using var run = new Run(Data());
-            run.Work.AddTime(run.Work.MonthSeconds); run.Work.LeaveWork();
+            run.Work.AddTime(run.Work.MonthSeconds);
+            run.Work.LeaveWork();
             var checkpoint = run.Save(SavePoint.CareStart);
             checkpoint.Flow.StoryUnlocks = null;
             using var loaded = new Run(Data(), saved: checkpoint);
             loaded.Flow.EnterCare();
             for (int i = 0; i < 4; i++) loaded.Care.SetLesson(i, "rest");
-            loaded.Flow.GoNext(); loaded.Flow.ConfirmResult();
-            loaded.Flow.Dialogue.Next(); loaded.Flow.Dialogue.Choose(0);
+            loaded.Flow.GoNext();
+            loaded.Flow.ConfirmResult();
+            loaded.Flow.Dialogue.Next();
+            loaded.Flow.Dialogue.Choose(0);
             Assert.That(loaded.Care.Run.GetStat(CareStat.Logic), Is.EqualTo(20));
             Assert.That(loaded.Flow.HasStoryUnlock("nameplate"), Is.False);
         }
 
+        // 잘못된 대화 연결·순환·연출 시간은 로드 시 거부한다.
         [Test]
         public void InvalidDialogueLinksCyclesAndCueDurationsFailAtLoad()
         {
-            var data = Data(); data.Dialogues[0].Choices[0].NextDialogue = "missing";
+            var data = Data();
+            data.Dialogues[0].Choices[0].NextDialogue = "missing";
             Assert.Throws<ArgumentException>(() => { using var run = new Run(data); });
-            data = Data(); data.Dialogues[0].Choices[0].NextDialogue = "story";
+            data = Data();
+            data.Dialogues[0].Choices[0].NextDialogue = "story";
             Assert.Throws<ArgumentException>(() => { using var run = new Run(data); });
-            data = Data(); data.Dialogues[0].Lines[0].Cues = new[] { new CareDialogueCue { Kind = CareDialogueCueKind.Wait, Seconds = float.NaN } };
+            data = Data();
+            data.Dialogues[0].Lines[0].Cues = new[] { new CareDialogueCue { Kind = CareDialogueCueKind.Wait, Seconds = float.NaN } };
             Assert.Throws<ArgumentException>(() => { using var run = new Run(data); });
         }
 
+        // 엔딩 회고는 읽은 스토리와 실제 선택만 사용하며 저장 후에도 유지된다.
         [Test]
         public void EndingMemoriesUseOnlyReadStoryAndSelectedChoiceAndSurviveSave()
         {
@@ -271,7 +307,9 @@ namespace WorkGame.Tests
             data.Dialogues[0].Choices[1].EndingText = "Unselected reply";
             using var run = new Run(data);
             Assert.That(run.Flow.BuildEndingMemories(), Is.Empty);
-            run.BeginResult(); run.Flow.ConfirmResult(); run.Drain();
+            run.BeginResult();
+            run.Flow.ConfirmResult();
+            run.Drain();
             var memories = run.Flow.BuildEndingMemories();
             Assert.That(memories, Is.EqualTo(new[] { "Intro", "Selected encouragement" }));
             using var loaded = new Run(data);
@@ -279,6 +317,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Flow.BuildEndingMemories(), Is.EqualTo(memories));
         }
 
+        // 약속 성공 대화를 끝까지 읽어야 앨범 사진을 얻고 복원할 수 있다.
         [TestCase(false)]
         [TestCase(true)]
         public void AlbumPhotoWaitsForTheWholeSuccessDialogueAndSurvivesReload(bool early)
@@ -287,7 +326,9 @@ namespace WorkGame.Tests
                 Path.Combine(Application.dataPath, "WorkGame/Samples/CareDialogue.json")));
             foreach (var dialogue in data.Dialogues) dialogue.Choices ??= Array.Empty<CareDialogueChoice>();
             using var run = new Run(data);
-            run.ReachResult(6); run.Flow.ConfirmResult(); run.Drain();
+            run.ReachResult(6);
+            run.Flow.ConfirmResult();
+            run.Drain();
             Assert.That(run.Work.Run.Month, Is.EqualTo(7));
             Assert.That(run.Flow.HasReadSuccessfulPromise("album"), Is.False);
             while (run.Work.PendingCount > 0)
@@ -312,18 +353,22 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.HasReadSuccessfulPromise("album"), Is.True);
         }
 
+        // 엔딩 대사는 회고·진로·현재 친밀도 순서로 구성한다.
         [TestCase(-1, CareFriendship.Low, "Separate")]
         [TestCase(0, CareFriendship.Normal, "Visits")]
         [TestCase(50, CareFriendship.High, "Together")]
         public void EndingScriptKeepsCareerBetweenMemoriesAndActualFriendship(int friendship,
             CareFriendship tier, string expected)
         {
-            var data = Data(); data.Stories = Array.Empty<CareStoryData>();
+            var data = Data();
+            data.Stories = Array.Empty<CareStoryData>();
             var ending = new CareEnding("fallback", "Fallback", 0, Array.Empty<CareGain>(),
                 "Career one\nCareer two", "Separate", "Visits", "Together");
             using var run = new Run(data, fallback: ending);
             run.Care.AddFriendship(friendship);
-            run.ReachResult(12); run.Flow.ConfirmResult(); run.Drain();
+            run.ReachResult(12);
+            run.Flow.ConfirmResult();
+            run.Drain();
             var result = run.Care.Run.Ending;
             Assert.That(result.Friendship, Is.EqualTo(tier));
             var lines = CareEndingScript.Build(result, new[] { "Five years later\nA real memory" });
@@ -338,6 +383,7 @@ namespace WorkGame.Tests
                 .All(line => line.Scene != CareEndingScene.Friendship), Is.True);
         }
 
+        // 엔딩 회고는 수락·거절·성공·실패한 약속을 구분한다.
         [TestCase("baking", CarePromiseState.Succeeded, false)]
         [TestCase("baking", CarePromiseState.Failed, false)]
         [TestCase("baking", CarePromiseState.Declined, false)]
@@ -372,6 +418,7 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.BuildEndingMemories(), Is.EqualTo(new[] { data.EndingIntroText, expected }));
         }
 
+        // 설정된 서술에는 자동 주인공 대사가 없고 새 선택지는 모두 호의적이다.
         [Test]
         public void ConfiguredNarrationHasNoAutomaticPlayerSpeechAndNewChoicesAreEquallyKind()
         {
@@ -391,6 +438,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 도입 대화 중 업무를 멈추고 종료 후 1월을 시작하며 기록을 복원한다.
         [TestCase(false)]
         [TestCase(true)]
         public void IntroKeepsWorkStoppedThenStartsJanuaryAndRestoresHistory(bool skip)
@@ -440,6 +488,7 @@ namespace WorkGame.Tests
             Assert.That(restored.Flow.StartIntro(), Is.False);
         }
 
+        // 이름표 컷신을 먼저 재생하고 마지막 선택 후 바로 업무로 진입한다.
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -449,7 +498,8 @@ namespace WorkGame.Tests
                 Path.Combine(Application.dataPath, "WorkGame/Samples/CareDialogue.json")));
             foreach (var dialogue in data.Dialogues) dialogue.Choices ??= Array.Empty<CareDialogueChoice>();
             using var run = new Run(data);
-            run.ReachResult(2); run.Flow.ConfirmResult();
+            run.ReachResult(2);
+            run.Flow.ConfirmResult();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("story_02_nameplate"));
             Assert.That(run.Flow.Dialogue.LineIndex, Is.Zero);
             Assert.That(run.Flow.Dialogue.Line.Cues.Any(cue => cue.Kind == CareDialogueCueKind.Custom
@@ -476,13 +526,16 @@ namespace WorkGame.Tests
             Assert.That(run.Work.Run.Money, Is.EqualTo(money));
         }
 
+        // 건너뛰기는 스토리를 완료하지 않고 컷신 퇴장 직전 대사에 멈출 수 있다.
         [Test]
         public void SkipCanStopAtTheLastLineForCutsceneExitWithoutCompletingTheStory()
         {
             using var run = new Run(Data());
             run.Flow.Dialogue.SetReadCheck(_ => true);
-            run.BeginResult(); run.Flow.ConfirmResult();
-            run.Flow.Dialogue.Skip(); run.Flow.Dialogue.Choose(0);
+            run.BeginResult();
+            run.Flow.ConfirmResult();
+            run.Flow.Dialogue.Skip();
+            run.Flow.Dialogue.Choose(0);
             Assert.That(run.Flow.Dialogue.Skip(false), Is.True);
             Assert.That(run.Flow.Dialogue.IsOpen, Is.True);
             Assert.That(run.Flow.Dialogue.LineIndex, Is.EqualTo(run.Flow.Dialogue.Current.Lines.Length - 1));
@@ -491,6 +544,7 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.HasStoryUnlock("nameplate"), Is.True);
         }
 
+        // 열두 달 모두 귀가 유형에 맞는 해당 월 대화를 선택한다.
         [TestCase(CareLeaveKind.Early, -30)]
         [TestCase(CareLeaveKind.SlightlyEarly, -20)]
         [TestCase(CareLeaveKind.OnTime, 0)]
@@ -521,10 +575,12 @@ namespace WorkGame.Tests
                 run.Drain();
                 for (int week = 0; week < 4; week++) run.Care.SetLesson(week, "rest");
                 Assert.That(run.Flow.GoNext(), Is.True);
-                run.Flow.ConfirmResult(); run.Drain();
+                run.Flow.ConfirmResult();
+                run.Drain();
             }
         }
 
+        // 이전 형식의 자동 대사 기록도 다시 불러오고 저장할 수 있다.
         [Test]
         public void PreviousAutomaticSpeechHistoryCanBeLoadedAndSavedAgain()
         {
@@ -547,6 +603,7 @@ namespace WorkGame.Tests
             Assert.That(restored.Flow.Dialogue.History.Single().Text, Is.EqualTo(run.Flow.Dialogue.History.Single().Text));
         }
 
+        // 설정된 쿠키 스토리는 약속 수락 여부와 퇴근 결과에 맞게 분기한다.
         [TestCase(true, true)]
         [TestCase(true, false)]
         [TestCase(false, false)]
@@ -555,7 +612,8 @@ namespace WorkGame.Tests
             var data = JsonUtility.FromJson<CareDialogueFile>(File.ReadAllText(Path.Combine(Application.dataPath, "WorkGame/Samples/CareDialogue.json")));
             foreach (var dialogue in data.Dialogues) dialogue.Choices ??= Array.Empty<CareDialogueChoice>();
             using var run = new Run(data);
-            run.ReachResult(3); run.Flow.ConfirmResult();
+            run.ReachResult(3);
+            run.Flow.ConfirmResult();
             while (!run.Flow.Dialogue.HasChoices) run.Flow.Dialogue.Next();
             run.Flow.Dialogue.Choose(accept ? 0 : 1);
             if (early)
@@ -568,9 +626,11 @@ namespace WorkGame.Tests
             }
             else run.Work.AddTime(run.Work.MonthSeconds);
             Assert.That(run.Work.LeaveWork(), Is.True);
-            run.Flow.EnterCare(); run.Drain();
+            run.Flow.EnterCare();
+            run.Drain();
             for (int i = 0; i < 4; i++) run.Care.SetLesson(i, "rest");
-            run.Flow.GoNext(); run.Flow.ConfirmResult();
+            run.Flow.GoNext();
+            run.Flow.ConfirmResult();
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo(accept && early ? "story_04_cookie_together" : "story_04_cookie"));
         }
     }

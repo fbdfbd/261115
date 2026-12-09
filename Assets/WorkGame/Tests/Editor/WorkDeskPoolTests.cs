@@ -44,6 +44,7 @@ namespace WorkGame.Tests
             Object.DestroyImmediate(root);
         }
 
+        // 정렬 책상은 종이 풀을 90개까지 늘리고 재사용한다.
         [Test]
         public void SortedDeskExpandsPoolToShowNinetyPapersAndReusesIt()
         {
@@ -68,6 +69,7 @@ namespace WorkGame.Tests
             Assert.That(area.childCount, Is.EqualTo(90));
         }
 
+        // 표시 한도를 넘는 대기 서류는 빈자리에 보충한다.
         [Test]
         public void SortedDeskRefillsBeyondVisibleLimit()
         {
@@ -81,6 +83,7 @@ namespace WorkGame.Tests
             Assert.That(second.PaperId, Is.EqualTo(2));
         }
 
+        // 완료한 자리는 같은 종이 객체를 재사용하고 다른 종이를 움직이지 않는다.
         [Test]
         public void CompletedSlotReusesSameObjectWithoutMovingOtherPapers()
         {
@@ -96,6 +99,7 @@ namespace WorkGame.Tests
             Assert.That(area.childCount, Is.EqualTo(2));
         }
 
+        // 퇴장 애니메이션이 끝난 뒤에만 종이 자리를 재사용한다.
         [Test]
         public void WaitingForAnimationDelaysReuseUntilFinishRemove()
         {
@@ -111,6 +115,7 @@ namespace WorkGame.Tests
             Assert.That(first.IsLeaving, Is.False);
         }
 
+        // 책상을 비울 때 종이 객체를 파괴하지 않고 풀로 반환한다.
         [Test]
         public void ClearingReturnsViewsWithoutDestroyingThem()
         {
@@ -124,13 +129,17 @@ namespace WorkGame.Tests
             Assert.That(area.childCount, Is.EqualTo(2));
         }
 
+        // 작은 영역에서도 종이를 중앙에 표시하고 미처리 업무를 보존한다.
         [Test]
-        public void InsufficientAreaDoesNotForceOverlappingViews()
+        public void SmallAreaKeepsVisiblePapersCenteredAndPendingWorkIntact()
         {
             area.sizeDelta = new Vector2(90, 90);
             desk.ShowPapers(system.MonthPapers, 1);
-            Assert.That(desk.MaxVisible, Is.Zero);
-            Assert.That(first.IsBound, Is.False);
+            Assert.That(desk.MaxVisible, Is.EqualTo(2));
+            Assert.That(first.IsBound, Is.True);
+            Assert.That(second.IsBound, Is.True);
+            Assert.That(first.Rect.anchoredPosition, Is.EqualTo(Vector2.zero));
+            Assert.That(second.Rect.anchoredPosition, Is.EqualTo(Vector2.zero));
             Assert.That(system.PendingCount, Is.EqualTo(4));
         }
 

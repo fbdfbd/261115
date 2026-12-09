@@ -7,6 +7,7 @@ namespace WorkGame.Tests
 {
     public sealed class GameBgmSelectionTests
     {
+        // 도입 전용 음악을 재생하고 종료 후 업무 음악으로 돌아간다.
         [Test]
         public void IntroUsesDedicatedTrackAndReturnsToWorkWithoutAnEventOverride()
         {
@@ -24,9 +25,12 @@ namespace WorkGame.Tests
             try
             {
                 var root = owner.AddComponent<GameBgmSceneRoot>();
-                Set(root, "music", music); Set(root, "work", work);
-                Set(root, "careFlow", flow); Set(root, "session", session);
-                music.Months[0].Care.Clip = clip; music.DefaultWork.Clip = clip;
+                Set(root, "music", music);
+                Set(root, "work", work);
+                Set(root, "careFlow", flow);
+                Set(root, "session", session);
+                music.Months[0].Care.Clip = clip;
+                music.DefaultWork.Clip = clip;
                 Assert.That(flow.StartIntro(), Is.True);
                 Assert.That(work.Run.Phase, Is.EqualTo(WorkPhase.Ready));
                 Assert.That(Resolve(root), Is.SameAs(music.Months[0].Care));
@@ -41,11 +45,14 @@ namespace WorkGame.Tests
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(owner); UnityEngine.Object.DestroyImmediate(clip);
-                UnityEngine.Object.DestroyImmediate(config); UnityEngine.Object.DestroyImmediate(music);
+                UnityEngine.Object.DestroyImmediate(owner);
+                UnityEngine.Object.DestroyImmediate(clip);
+                UnityEngine.Object.DestroyImmediate(config);
+                UnityEngine.Object.DestroyImmediate(music);
             }
         }
 
+        // 열두 달 동안 정산까지 업무 음악, 육성 결과까지 육성 음악을 유지한다.
         [Test]
         public void AllTwelveMonthsKeepWorkThroughReportAndCareThroughResultBeforeEnding()
         {
@@ -98,6 +105,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 월별 클립이 없으면 각 기본 음악을 사용하고 이전 달 음악을 남기지 않는다.
         [Test]
         public void MissingMonthClipsUseSeparateDefaultsAndNeverKeepAnEarlierMonth()
         {
@@ -120,6 +128,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 업무 제한 시간에 음악을 페이드아웃하고 육성·다음 달에 복구한다.
         [TestCase(0)]
         [TestCase(15)]
         public void OvertimeFadesToSilenceAtWorkLimitAndRestoresMusicInCareAndNextMonth(int extraSeconds)
@@ -176,6 +185,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 타이틀 모음집을 자동 연결하고 닫거나 끄면 타이틀 음악을 복구한다.
         [TestCase(false)]
         [TestCase(true)]
         public void TitleCollectionAutomaticallyBindsAndRestoresTitleOnCloseOrDisable(bool alreadyOpen)
@@ -202,7 +212,8 @@ namespace WorkGame.Tests
                 Invoke(root, "BindCollection");
                 Assert.That(Resolve(root), Is.SameAs(alreadyOpen ? music.Collection : music.Title));
                 Set(root, "dirty", false);
-                if (alreadyOpen) collection.Close(); else collection.Open();
+                if (alreadyOpen) collection.Close();
+                else collection.Open();
                 Assert.That(IsDirty(root), Is.True, "컬렉션 표시 변경이 BGM 갱신을 요청합니다.");
                 Assert.That(Resolve(root), Is.SameAs(alreadyOpen ? music.Title : music.Collection));
                 collection.Open();

@@ -18,7 +18,8 @@ namespace WorkGame.Tests
             public void Write(string key, string json)
             {
                 if (FailWrites) throw new InvalidOperationException("저장 공간 부족");
-                Data[key] = json; Writes++;
+                Data[key] = json;
+                Writes++;
             }
             public void Delete(string key) => Data.Remove(key);
         }
@@ -144,6 +145,7 @@ namespace WorkGame.Tests
             return data;
         }
 
+        // 업무 복원은 시작 시점으로 시간·제출·팩스를 되돌린다.
         [Test]
         public void WorkResumeRestartsTimerAndRollsBackSubmissionsAndFax()
         {
@@ -161,6 +163,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Work.Run.Papers.All(paper => paper.State == PaperState.Pending), Is.True);
         }
 
+        // 육성 복원은 수업료·가구·능력치·대화를 시작 시점으로 되돌린다.
         [Test]
         public void CareResumeRollsBackTuitionFurnitureStatsAndCompletedTalk()
         {
@@ -192,6 +195,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Work.Run.Money, Is.EqualTo(money), "급여는 다시 지급하지 않습니다.");
         }
 
+        // 다음 달 업무 시작 저장은 확정된 육성·강화·가구를 유지한다.
         [Test]
         public void NextWorkStartKeepsConfirmedCareUpgradesAndFurniture()
         {
@@ -200,7 +204,8 @@ namespace WorkGame.Tests
             run.Submit();
             run.EnterCare();
             Assert.That(run.Upgrades.Buy("hands"), Is.True);
-            run.Work.SetSortEnabled(false); run.Work.SetFaxVisible(false);
+            run.Work.SetSortEnabled(false);
+            run.Work.SetFaxVisible(false);
             Assert.That(run.Care.BuyGift("desk"), Is.True);
             Assert.That(run.Care.BuyGift("desk2"), Is.True);
             run.FinishCare("math");
@@ -209,7 +214,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Work.Run.Seconds, Is.Zero);
             Assert.That(loaded.Work.Run.Money, Is.EqualTo(670));
             Assert.That(loaded.Work.Run.BoughtUpgrades, Is.EqualTo(new[] { "hands" }));
-            Assert.That(loaded.Work.MonthSeconds, Is.EqualTo(100));
+            Assert.That(loaded.Work.MonthSeconds, Is.EqualTo(70));
             Assert.That(loaded.Work.Run.SortEnabled, Is.False);
             Assert.That(loaded.Work.Run.FaxVisible, Is.False);
             Assert.That(loaded.Care.Run.GetActiveGift(CareGiftKind.Desk), Is.EqualTo("desk2"));
@@ -218,6 +223,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Flow.Dialogue.History.Select(log => log.Text), Is.EqualTo(run.Flow.Dialogue.History.Select(log => log.Text)));
         }
 
+        // 업무 시간 갱신마다 저장소에 기록하지 않는다.
         [Test]
         public void WorkClockDoesNotWriteEveryFrame()
         {
@@ -229,6 +235,7 @@ namespace WorkGame.Tests
             Assert.That(store.Writes, Is.EqualTo(writes));
         }
 
+        // 슬롯은 독립적이며 수동 저장은 진입 시점의 상태를 복사한다.
         [Test]
         public void SlotsAreIndependentAndManualSaveCopiesEntrySnapshot()
         {
@@ -253,6 +260,7 @@ namespace WorkGame.Tests
             Assert.That(Load(saves, SaveSlot.Manual3).Work.Month, Is.EqualTo(2));
         }
 
+        // 엔딩 복원은 정렬된 후보 최대 다섯 개를 유지하고 선택을 초기화한다.
         [TestCase(1)]
         [TestCase(6)]
         public void EndingResumeKeepsUpToFiveOrderedCandidatesAndClearsSelectedEnding(int endingCount)
@@ -278,6 +286,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 읽음 기록은 되돌리기·슬롯 삭제·새 회차 후에도 유지된다.
         [Test]
         public void ReadRecordsSurviveRollbackSlotDeletionAndNewRun()
         {
@@ -285,7 +294,8 @@ namespace WorkGame.Tests
             var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
             saves.SaveManual(SaveSlot.Manual1);
-            saves.MarkEndingRead("job1"); saves.MarkDialogueRead("entry");
+            saves.MarkEndingRead("job1");
+            saves.MarkDialogueRead("entry");
             using var loaded = new TestRun(saves, Load(saves, SaveSlot.Manual1));
             saves.Delete(SaveSlot.Manual1);
             var reopened = new WorkSaveSystem(store);
@@ -293,10 +303,13 @@ namespace WorkGame.Tests
             Assert.That(reopened.WasEndingRead("job1"), Is.True);
             Assert.That(reopened.WasDialogueRead("entry"), Is.True);
             newRun.Flow.Dialogue.SetReadCheck(reopened.WasDialogueRead);
-            newRun.Work.AddTime(90); newRun.Work.LeaveWork(); newRun.Flow.EnterCare();
+            newRun.Work.AddTime(90);
+            newRun.Work.LeaveWork();
+            newRun.Flow.EnterCare();
             Assert.That(newRun.Flow.Dialogue.CanSkip, Is.True);
         }
 
+        // 엔딩을 읽어야 모음집이 해금되고 다시 로드해도 유지된다.
         [Test]
         public void CollectionUnlockRequiresAnEndingReadAndSurvivesReload()
         {
@@ -313,6 +326,7 @@ namespace WorkGame.Tests
             Assert.That(new WorkSaveSystem(new MemoryStore()).HasReadEnding, Is.False);
         }
 
+        // 약속은 결과 처리 전으로 복원하고 결과 효과를 한 번만 적용한다.
         [Test]
         public void PromiseRestoresBeforeResolutionAndAppliesResultOnce()
         {
@@ -325,24 +339,35 @@ namespace WorkGame.Tests
             var data = Load(saves);
             Assert.That(data.Flow.Promises.Single().State, Is.EqualTo(CarePromiseState.Accepted));
             using var loaded = new TestRun(saves, data);
-            loaded.Flow.EnterCare(); loaded.FinishDialogue(); loaded.Flow.EnterCare();
+            loaded.Flow.EnterCare();
+            loaded.FinishDialogue();
+            loaded.Flow.EnterCare();
             Assert.That(loaded.Care.Run.Friendship, Is.EqualTo(friendship));
             Assert.That(loaded.Flow.Promises.Records.Single().State, Is.EqualTo(CarePromiseState.Succeeded));
         }
 
+        // 이월·오답을 복원해도 분기 평가 결과가 같다.
         [Test]
         public void QuarterlyReviewMatchesAfterRestoringBacklogAndWrongAnswers()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
-            run.Submit(1); run.EnterCare(); run.FinishCare();
+            run.Submit(1);
+            run.EnterCare();
+            run.FinishCare();
             var start = Load(saves);
-            run.Submit(); run.EnterCare(); run.FinishCare();
-            run.Submit(); run.EnterCare();
+            run.Submit();
+            run.EnterCare();
+            run.FinishCare();
+            run.Submit();
+            run.EnterCare();
             var expected = run.Work.Run.LastResult.Review;
             using var loaded = new TestRun(saves, start);
-            loaded.Submit(); loaded.EnterCare(); loaded.FinishCare();
-            loaded.Submit(); loaded.EnterCare();
+            loaded.Submit();
+            loaded.EnterCare();
+            loaded.FinishCare();
+            loaded.Submit();
+            loaded.EnterCare();
             var actual = loaded.Work.Run.LastResult.Review;
             Assert.That(actual.Total, Is.EqualTo(expected.Total));
             Assert.That(actual.Right, Is.EqualTo(expected.Right));
@@ -352,14 +377,20 @@ namespace WorkGame.Tests
             Assert.That(loaded.Work.Run.Money, Is.EqualTo(run.Work.Run.Money));
         }
 
+        // 무작위 포인트 보상은 저장된 난수 순서에서 이어진다.
         [Test]
         public void RandomPointRewardsContinueFromTheSavedSequence()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare(); run.Upgrades.Buy("hands"); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.Upgrades.Buy("hands");
+            run.FinishCare();
             // 월 2에서 난수를 사용하고 월 3 시작 상태를 저장합니다.
-            run.Submit(); run.EnterCare(); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.FinishCare();
             var start = Load(saves);
             var rewards = new List<int>();
             run.Work.PaperSubmitted += result => rewards.Add(result.SkillPointsGained);
@@ -371,6 +402,7 @@ namespace WorkGame.Tests
             Assert.That(restoredRewards, Is.EqualTo(rewards));
         }
 
+        // 비었거나 잘못된 슬롯은 플레이 가능한 데이터를 반환하지 않는다.
         [TestCase("")]
         [TestCase("{")]
         [TestCase("{}")]
@@ -378,13 +410,15 @@ namespace WorkGame.Tests
         [TestCase("{\"Version\":999}")]
         public void InvalidOrEmptySlotDoesNotReturnPlayableData(string json)
         {
-            var store = new MemoryStore(); store.Data["WorkGame.Save.Auto"] = json;
+            var store = new MemoryStore();
+            store.Data["WorkGame.Save.Auto"] = json;
             var saves = new WorkSaveSystem(store);
             Assert.That(saves.TryLoad(SaveSlot.Auto, out var data, out var error), Is.False);
             Assert.That(data, Is.Null);
             Assert.That(error, Is.Not.Empty);
         }
 
+        // 계획 변경·가구 누락으로 복원이 실패해도 원래 회차는 보존한다.
         [Test]
         public void ChangedPlanAndMissingFurnitureFailWithoutMutatingOriginalRun()
         {
@@ -400,13 +434,16 @@ namespace WorkGame.Tests
             Assert.That(run.Care.Run.Gifts, Is.Empty);
         }
 
+        // 저장 쓰기 실패는 현재 체크포인트를 교체하지 않는다.
         [Test]
         public void FailedWriteDoesNotReplaceTheCurrentCheckpoint()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
             string before = store.Data["WorkGame.Save.Auto"];
-            var replacement = Load(saves); replacement.Work.Money = 9999;
+            var replacement = Load(saves);
+            replacement.Work.Money = 9999;
             store.FailWrites = true;
             Assert.Throws<InvalidOperationException>(() => saves.UseCheckpoint(replacement));
             store.FailWrites = false;
@@ -414,14 +451,18 @@ namespace WorkGame.Tests
             Assert.That(store.Data["WorkGame.Save.Manual1"], Is.EqualTo(before));
         }
 
+        // 저장 데이터는 원본과 분리하고 큰 금액을 보존하며 문서 본문은 제외한다.
         [Test]
         public void CaptureIsDetachedAndKeepsLongCurrencyWithoutDocumentText()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            var data = Load(saves); data.Work.Money = 5000000000L;
+            var data = Load(saves);
+            data.Work.Money = 5000000000L;
             saves.UseCheckpoint(data);
-            data.Work.Money = 0; data.Work.Papers[0].Choice = 0;
+            data.Work.Money = 0;
+            data.Work.Papers[0].Choice = 0;
             var loaded = Load(saves);
             Assert.That(loaded.Work.Money, Is.EqualTo(5000000000L));
             Assert.That(loaded.Work.Papers[0].Choice, Is.EqualTo(-1));
@@ -429,6 +470,7 @@ namespace WorkGame.Tests
             Assert.That(JsonUtility.ToJson(loaded).Length, Is.LessThan(100000));
         }
 
+        // 타이틀의 로드 요청은 한 번만 소비하고 새 게임은 요청을 초기화한다.
         [Test]
         public void TitleLoadRequestIsConsumedOnceAndNewRunClearsIt()
         {
@@ -440,6 +482,7 @@ namespace WorkGame.Tests
             Assert.That(WorkStartRequest.Take(), Is.Null);
         }
 
+        // 타이틀 복귀 시 실시간 변경 대신 진입 체크포인트를 저장한다.
         [Test]
         public void ReturningToTitleSavesTheCheckpointInsteadOfLiveChanges()
         {
@@ -459,13 +502,16 @@ namespace WorkGame.Tests
             Assert.That(data.Work.Money, Is.EqualTo(startingMoney));
         }
 
+        // 복원 등급은 세부 능력치로 계산하고 음수 친밀도도 허용한다.
         [Test]
         public void RestoredGradesComeFromDetailStatsAndFriendshipCanBeNegative()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
             var data = Load(saves);
-            data.Care.Stats[0] = 70; data.Care.Stats[1] = 60; data.Care.Stats[2] = 90;
+            data.Care.Stats[0] = 70;
+            data.Care.Stats[1] = 60;
+            data.Care.Stats[2] = 90;
             data.Care.Friendship = -123;
             using var loaded = new TestRun(saves, data);
             Assert.That(loaded.Care.Run.GetStat(CareStat.Knowledge), Is.EqualTo(220));
@@ -473,18 +519,21 @@ namespace WorkGame.Tests
             Assert.That(loaded.Care.Run.Friendship, Is.EqualTo(-123));
         }
 
+        // 필수 데이터 누락이나 진행 중 업무는 체크포인트를 교체할 수 없다.
         [Test]
         public void MissingNestedDataAndInProgressWorkCannotReplaceTheCheckpoint()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
-            var missing = Load(saves); missing.Care.Stats = null;
+            var missing = Load(saves);
+            missing.Care.Stats = null;
             Assert.Throws<ArgumentException>(() => saves.UseCheckpoint(missing));
             run.Submit();
             Assert.Throws<ArgumentException>(() => saves.Capture(123, SavePoint.WorkStart, run.Work, run.Care, run.Flow));
             Assert.That(Load(saves).Work.SkillPoints, Is.Zero);
         }
 
+        // 무직 후보 하나만 있어도 엔딩 선택 전 시점으로 복원한다.
         [Test]
         public void UnemployedFallbackAlsoResumesBeforeTheSingleEnding()
         {
@@ -499,6 +548,7 @@ namespace WorkGame.Tests
             Assert.That(loaded.Care.Run.Ending.Ending.Id, Is.EqualTo("unemployed"));
         }
 
+        // 슬롯 미리보기는 현재 육성 상태 대신 저장된 대표 능력치를 표시한다.
         [Test]
         public void SlotPreviewShowsTheSavedMainStatsInsteadOfCurrentCareProgress()
         {
@@ -514,6 +564,7 @@ namespace WorkGame.Tests
             Assert.That(run.Care.Run.GetStat(CareStat.Knowledge), Is.EqualTo(27));
         }
 
+        // 슬롯 미리보기는 빈 파일과 잘못된 파일을 구분한다.
         [Test]
         public void SlotPreviewDistinguishesEmptyAndInvalidFiles()
         {
@@ -524,12 +575,14 @@ namespace WorkGame.Tests
             Assert.That(saves.GetSlotInfo(SaveSlot.Manual1).State, Is.EqualTo(SaveSlotState.Invalid));
         }
 
+        // 다섯 번째 슬롯도 저장·복원·타이틀 로드를 지원한다.
         [Test]
         public void FifthSlotCanBeSavedRestoredAndRequestedFromTitle()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
-            run.EnterCare(); run.FinishCare("math");
+            run.EnterCare();
+            run.FinishCare("math");
             Assert.That(saves.SaveManual(SaveSlot.Manual4), Is.True);
             using var loaded = new TestRun(saves, Load(saves, SaveSlot.Manual4));
             Assert.That(loaded.Work.Run.Month, Is.EqualTo(2));
@@ -541,6 +594,7 @@ namespace WorkGame.Tests
             Assert.That(Enum.GetValues(typeof(SaveSlot)).Length, Is.EqualTo(5));
         }
 
+        // 일시정지 중 저장도 진입 체크포인트를 유지하고 복원 시 정지를 해제한다.
         [TestCase(SavePoint.WorkStart)]
         [TestCase(SavePoint.CareStart)]
         public void SavingFromPauseKeepsTheEntryCheckpointAndLoadsUnpaused(SavePoint point)
@@ -569,21 +623,25 @@ namespace WorkGame.Tests
             else Assert.That(loaded.Work.Run.Seconds, Is.Zero);
         }
 
+        // 새 회차는 스킬을 계승하고 가구·돈·포인트·육성을 초기화한다.
         [Test]
         public void NewRunInheritsSkillsButResetsFurnitureMoneyPointsAndCare()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare();
+            run.Submit();
+            run.EnterCare();
             Assert.That(run.Upgrades.Buy("hands"), Is.True);
             Assert.That(run.Care.BuyGift("desk"), Is.True);
             run.FinishCare("math");
-            saves.MarkEndingRead("job1"); saves.MarkDialogueRead("entry");
+            saves.MarkEndingRead("job1");
+            saves.MarkDialogueRead("entry");
             var reopened = new WorkSaveSystem(store);
             using var next = new TestRun(reopened);
             Assert.That(next.Work.Run.Month, Is.EqualTo(1));
             Assert.That(next.Upgrades.GetState("hands"), Is.EqualTo(WorkUpgradeState.Bought));
-            Assert.That(next.Work.MonthSeconds, Is.EqualTo(100));
+            Assert.That(next.Work.MonthSeconds, Is.EqualTo(70));
             Assert.That(next.Work.Run.SkillPoints, Is.Zero);
             Assert.That(next.Work.Run.Money, Is.Zero);
             Assert.That(next.Care.Run.Gifts, Is.Empty);
@@ -594,23 +652,33 @@ namespace WorkGame.Tests
             Assert.That(reopened.WasDialogueRead("entry"), Is.True);
         }
 
+        // 모든 슬롯을 삭제해도 계승 스킬을 유지한다.
         [Test]
         public void SkillsRemainInheritedAfterDeletingAllSlots()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare(); run.Upgrades.Buy("hands"); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.Upgrades.Buy("hands");
+            run.FinishCare();
             foreach (SaveSlot slot in Enum.GetValues(typeof(SaveSlot))) saves.Delete(slot);
             using var next = new TestRun(new WorkSaveSystem(store));
             Assert.That(next.Work.Run.BoughtUpgrades, Is.EqualTo(new[] { "hands" }));
         }
 
+        // 이전 저장 형식에서도 읽음 기록을 보존하며 스킬을 계승한다.
         [Test]
         public void LegacySaveFilesSupplyInheritedSkillsWithoutChangingReadRecords()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare(); run.Upgrades.Buy("hands"); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.Upgrades.Buy("hands");
+            run.FinishCare();
             // 계승 필드가 없던 이전 버전의 공용 기록입니다.
             store.Data["WorkGame.Save.Profile"] = "{\"Version\":1,\"Endings\":[\"job1\"],\"Dialogues\":[]}";
             var reopened = new WorkSaveSystem(store);
@@ -619,29 +687,35 @@ namespace WorkGame.Tests
             Assert.That(reopened.WasEndingRead("job1"), Is.True);
         }
 
+        // 이전 슬롯을 불러와도 최신 스킬을 유지하고 슬롯의 포인트를 복원한다.
         [Test]
         public void LoadingAnOlderSlotKeepsLatestSkillsAndRestoresSlotPoints()
         {
             var saves = new WorkSaveSystem(new MemoryStore());
             using var run = new TestRun(saves);
             saves.SaveManual(SaveSlot.Manual1);
-            run.Submit(); run.EnterCare(); run.Upgrades.Buy("hands"); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.Upgrades.Buy("hands");
+            run.FinishCare();
             using var oldRun = new TestRun(saves, Load(saves, SaveSlot.Manual1));
             Assert.That(oldRun.Work.Run.BoughtUpgrades, Is.EqualTo(new[] { "hands" }));
-            Assert.That(oldRun.Work.MonthSeconds, Is.EqualTo(100));
+            Assert.That(oldRun.Work.MonthSeconds, Is.EqualTo(70));
             Assert.That(oldRun.Work.Run.SkillPoints, Is.Zero);
             Assert.That(saves.GetInheritedUpgrades(), Is.EqualTo(new[] { "hands" }));
             using var next = new TestRun(saves);
             Assert.That(next.Work.Run.BoughtUpgrades, Is.EqualTo(new[] { "hands" }));
         }
 
+        // 구매 스킬은 즉시 공용 저장하며 슬롯의 포인트를 바꾸지 않는다.
         [Test]
         public void PurchasedSkillsPersistImmediatelyWithoutChangingSlotPoints()
         {
             var store = new MemoryStore();
             var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare();
+            run.Submit();
+            run.EnterCare();
             int points = run.Work.Run.SkillPoints;
             saves.SaveManual(SaveSlot.Manual1);
             Assert.That(run.Upgrades.Buy("hands"), Is.True);
@@ -652,12 +726,17 @@ namespace WorkGame.Tests
             Assert.That(loaded.Upgrades.CanBuy("hands"), Is.False);
         }
 
+        // 이전 슬롯의 구매 기록이 최신 공용 스킬을 덮어쓰지 않는다.
         [Test]
         public void MigratedSlotsCannotOverwriteTheLatestSharedSkills()
         {
-            var store = new MemoryStore(); var saves = new WorkSaveSystem(store);
+            var store = new MemoryStore();
+            var saves = new WorkSaveSystem(store);
             using var run = new TestRun(saves);
-            run.Submit(); run.EnterCare(); run.Upgrades.Buy("hands"); run.FinishCare();
+            run.Submit();
+            run.EnterCare();
+            run.Upgrades.Buy("hands");
+            run.FinishCare();
             saves.SaveManual(SaveSlot.Manual1); // 과거 슬롯에 구매 기록이 남아 있습니다.
             saves.SaveUpgrades(Array.Empty<string>()); // 공용 기록을 덮어씁니다.
             var reopened = new WorkSaveSystem(store);

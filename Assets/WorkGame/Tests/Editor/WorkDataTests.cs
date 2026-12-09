@@ -38,6 +38,7 @@ namespace WorkGame.Tests
             UnityEngine.Object.DestroyImmediate(category);
         }
 
+        // 같은 시드로 중복 없는 서류를 재현하고 원본 에셋을 보존한다.
         [Test]
         public void SeededPapersAreRepeatableUniqueAndLeaveAssetsUntouched()
         {
@@ -66,6 +67,7 @@ namespace WorkGame.Tests
             Assert.That(first.Run.Papers.Select(x => x.Id).Distinct().Count(), Is.EqualTo(36));
         }
 
+        // 무작위 월별 카테고리는 수량·종류 제한과 시드 재현성을 지킨다.
         [Test]
         public void RandomMonthlyCategoriesRespectLimitsTotalsAndSeed()
         {
@@ -112,6 +114,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 잘못된 설정은 게임 시작 전에 검사한다.
         [Test]
         public void InvalidDataIsReportedBeforeRunStarts()
         {
@@ -121,6 +124,7 @@ namespace WorkGame.Tests
             Assert.Throws<InvalidOperationException>(() => config.CreateSystem(1));
         }
 
+        // 별점·등급·막대의 잘못된 표시 범위를 거부한다.
         [TestCase(PaperDisplay.Stars, 0, 5, 5)]
         [TestCase(PaperDisplay.Grade, 1, 6, 6)]
         [TestCase(PaperDisplay.HorizontalBar, 10, 100, 90)]
@@ -134,6 +138,7 @@ namespace WorkGame.Tests
             Assert.That(config.GetErrors(), Is.Not.Empty);
         }
 
+        // CSV의 짧은 이름과 고정 막대 스케일을 생성 서류에 반영한다.
         [Test]
         public void CsvCarriesShortNameAndFixedBarScaleIntoPapers()
         {
@@ -149,6 +154,7 @@ namespace WorkGame.Tests
             Assert.That(system.CurrentPaper.Choices.All(x => x.Value >= 10 && x.Value <= 90), Is.True);
         }
 
+        // CSV 미리보기는 계획과 카테고리를 변경하지 않는다.
         [Test]
         public void CsvPreviewDoesNotChangePlanOrCategory()
         {
@@ -164,6 +170,7 @@ namespace WorkGame.Tests
             Assert.That(category.Metrics[0].Name, Is.EqualTo("점수"));
         }
 
+        // 월 CSV는 일치하는 행만 갱신하고 기존 참조를 보존한다.
         [Test]
         public void ApplyingMonthCsvUpdatesOnlyMatchingRowsAndKeepsReferences()
         {
@@ -175,6 +182,7 @@ namespace WorkGame.Tests
             Assert.That(plan.Batches.All(x => x.Category == category), Is.True);
         }
 
+        // 카테고리 CSV는 참조를 유지하며 지표를 교체한다.
         [Test]
         public void ApplyingCategoryCsvKeepsCategoryReferenceAndReplacesMetrics()
         {
@@ -189,6 +197,7 @@ namespace WorkGame.Tests
             Assert.That(plan.Batches.All(x => x.Category == category), Is.True);
         }
 
+        // 잘못된 월 CSV는 원본 데이터를 변경하지 않는다.
         [TestCase("Month,CategoryId,Count\n1,unknown,4\n")]
         [TestCase("Month,CategoryId,Count\n13,test_category,4\n")]
         [TestCase("Month,CategoryId,Count\n1,test_category,-1\n")]
@@ -201,6 +210,7 @@ namespace WorkGame.Tests
             Assert.That(plan.Batches[0].Count, Is.EqualTo(3));
         }
 
+        // 잘못된 카테고리 CSV는 일부 행만 적용하지 않는다.
         [Test]
         public void BadCategoryCsvCannotPartiallyApply()
         {
@@ -212,6 +222,7 @@ namespace WorkGame.Tests
             Assert.That(category.Metrics[0].Max, Is.EqualTo(3));
         }
 
+        // CSV의 BOM·이스케이프 따옴표·여러 줄 본문을 해석한다.
         [Test]
         public void CsvSupportsBomEscapedQuotesAndMultilineText()
         {
@@ -222,6 +233,7 @@ namespace WorkGame.Tests
             Assert.DoesNotThrow(() => import.Check(config));
         }
 
+        // 비어 있거나 문법이 깨진 CSV를 거부한다.
         [Test]
         public void EmptyOrBrokenCsvIsRejected()
         {

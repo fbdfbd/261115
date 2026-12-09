@@ -9,6 +9,7 @@ namespace WorkGame.Tests
 {
     public sealed class WorkDifficultyTests
     {
+        // 1~3월은 쉬운 문제만, 4월부터는 두 난이도를 출제한다.
         [Test]
         public void FirstThreeMonthsUseOnlyEasyAndAprilCanUseBothDifficulties()
         {
@@ -16,7 +17,9 @@ namespace WorkGame.Tests
             var plan = ScriptableObject.CreateInstance<WorkPlanSO>();
             try
             {
-                category.Id = "test"; category.Title = "Test"; category.Target = "Target";
+                category.Id = "test";
+                category.Title = "Test";
+                category.Target = "Target";
                 category.Metrics = new List<WorkMetric> {
                     Metric("Easy A", WorkDifficulty.Easy), Metric("Easy B", WorkDifficulty.Easy),
                     Metric("Normal A", WorkDifficulty.Normal), Metric("Normal B", WorkDifficulty.Normal)
@@ -32,9 +35,14 @@ namespace WorkGame.Tests
                     Is.EquivalentTo(category.Metrics.Select(m => m.Name)));
                 Assert.That(category.Metrics.Count, Is.EqualTo(4));
             }
-            finally { UnityEngine.Object.DestroyImmediate(plan); UnityEngine.Object.DestroyImmediate(category); }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(plan);
+                UnityEngine.Object.DestroyImmediate(category);
+            }
         }
 
+        // 쉬운 문제가 부족하면 서류 생성 전에 오류를 알린다.
         [TestCase(false)]
         [TestCase(true)]
         public void InsufficientEasyQuestionsAreReportedBeforeGeneratingPapers(bool randomize)
@@ -44,7 +52,9 @@ namespace WorkGame.Tests
             var config = ScriptableObject.CreateInstance<WorkConfigSO>();
             try
             {
-                category.Id = "test"; category.Title = "Test"; category.Target = "Target";
+                category.Id = "test";
+                category.Title = "Test";
+                category.Target = "Target";
                 category.Metrics = new List<WorkMetric> { Metric("Easy", WorkDifficulty.Easy), Metric("Normal", WorkDifficulty.Normal) };
                 plan.RandomizeCategories = randomize;
                 plan.Batches.Add(new WorkBatch { Month = 1, Category = category, Count = 2 });
@@ -54,11 +64,13 @@ namespace WorkGame.Tests
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(config); UnityEngine.Object.DestroyImmediate(plan);
+                UnityEngine.Object.DestroyImmediate(config);
+                UnityEngine.Object.DestroyImmediate(plan);
                 UnityEngine.Object.DestroyImmediate(category);
             }
         }
 
+        // CSV 난이도를 적용하고 이전 형식의 기본값은 보통으로 둔다.
         [Test]
         public void CsvImportsDifficultyAndLegacyRowsDefaultToNormal()
         {
@@ -67,7 +79,9 @@ namespace WorkGame.Tests
             var config = ScriptableObject.CreateInstance<WorkConfigSO>();
             try
             {
-                category.Id = "difficulty_csv_fixture"; category.Title = "Fixture"; category.Target = "Target";
+                category.Id = "difficulty_csv_fixture";
+                category.Title = "Fixture";
+                category.Target = "Target";
                 category.Metrics.Add(Metric("Original", WorkDifficulty.Easy));
                 plan.Batches.Add(new WorkBatch { Month = 4, Category = category, Count = 1 });
                 config.Plan = plan;
@@ -82,11 +96,13 @@ namespace WorkGame.Tests
             }
             finally
             {
-                UnityEngine.Object.DestroyImmediate(config); UnityEngine.Object.DestroyImmediate(plan);
+                UnityEngine.Object.DestroyImmediate(config);
+                UnityEngine.Object.DestroyImmediate(plan);
                 UnityEngine.Object.DestroyImmediate(category);
             }
         }
 
+        // 실제 카테고리와 월 계획이 난이도·수량·중복 제한을 지킨다.
         [Test]
         public void AuthoredCategoriesAndMonthPlanRespectTheDifficultySchedule()
         {

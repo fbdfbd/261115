@@ -10,6 +10,7 @@ namespace WorkGame.Tests
     {
         private const string StylePath = "Assets/WorkGame/Data/WorkDocumentStyle.asset";
 
+        // 서류 색상은 구별·재현 가능하며 게임 난수 상태를 바꾸지 않는다.
         [Test]
         public void ColorsAreDistinctAndStableAcrossOtherPapersWithoutChangingGameplayRandom()
         {
@@ -37,6 +38,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 실제 막대 프리팹은 공통 스타일을 사용하고 갱신 후에도 색상을 유지한다.
         [TestCase("WorkDocument_Graph_H", PaperDisplay.HorizontalBar)]
         [TestCase("WorkDocument_Graph_V", PaperDisplay.VerticalBar)]
         public void AuthoredBarPrefabsUseSharedStyleAndKeepColorsOnRefresh(string name, PaperDisplay display)
@@ -66,9 +68,13 @@ namespace WorkGame.Tests
                     Assert.That(bar.fillRect.GetComponent<Graphic>().color, Is.EqualTo(colors[i]));
                 }
             }
-            finally { Object.DestroyImmediate(root); }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
+        // 숫자 단위는 90% 크기로 표시하고 등급 라벨에는 단위 태그를 남기지 않는다.
         [Test]
         public void NumericUnitsUseNinetyPercentSizeAndReusedGradeLabelsHaveNoUnitMarkup()
         {
@@ -90,7 +96,10 @@ namespace WorkGame.Tests
                 label.Update();
                 Assert.That(label.FindProperty("m_text").stringValue, Is.EqualTo("1"));
             }
-            finally { Object.DestroyImmediate(root); }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
         private static WorkPaper Paper(int id, PaperDisplay display, string unit = "") =>

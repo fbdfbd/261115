@@ -13,6 +13,7 @@ namespace WorkGame.Tests
             });
         }
 
+        // 씬 없이도 Presenter로 서류를 선택하고 닫을 수 있다.
         [Test]
         public void PresenterCanSelectAndClosePaperWithoutAScene()
         {
@@ -31,6 +32,7 @@ namespace WorkGame.Tests
             Assert.That(system.HoldProgress, Is.Zero);
         }
 
+        // 서류 제출 시 상세 화면을 닫고 월 진행도를 갱신한다.
         [Test]
         public void SubmittedPaperClosesAndUpdatesMonthProgress()
         {
@@ -45,6 +47,7 @@ namespace WorkGame.Tests
             Assert.That(system.MonthDone, Is.EqualTo(1));
         }
 
+        // 연결 해제 시 입력을 막고 다시 연결하면 복구한다.
         [Test]
         public void DisconnectStopsInputAndReconnectRestoresIt()
         {
@@ -66,6 +69,7 @@ namespace WorkGame.Tests
             Assert.That(system.MonthDone, Is.EqualTo(1));
         }
 
+        // Presenter 종료는 Root가 소유한 업무 시스템을 종료하지 않는다.
         [Test]
         public void PresenterDisposalDoesNotDisposeTheSystemOwnedByRoot()
         {

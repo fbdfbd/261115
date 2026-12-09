@@ -5,6 +5,7 @@ namespace WorkGame.Tests
 {
     public sealed class GameDisplayPolicyTests
     {
+        // 해상도 선택지는 모니터 크기와 1440p 상한을 지킨다.
         [TestCase(1920, 1080, 3)]
         [TestCase(2560, 1440, 4)]
         [TestCase(3840, 2160, 4)]
@@ -17,6 +18,7 @@ namespace WorkGame.Tests
             Assert.That(choices.All(size => size.Width <= width && size.Height <= height
                 && size.Width * 9 == size.Height * 16 && size.Width <= 2560), Is.True);
         }
+        // 지원하지 않는 저장 해상도는 1080p로 되돌린다.
         [Test]
         public void UnsupportedSavedResolutionReturnsTo1080p()
         {
@@ -28,6 +30,7 @@ namespace WorkGame.Tests
             Assert.That(small.Single().Width, Is.LessThanOrEqualTo(1024));
             Assert.That(small.Single().Width * 9, Is.EqualTo(small.Single().Height * 16));
         }
+        // 화면을 자르지 않고 중앙에 16:9 뷰포트를 유지한다.
         [TestCase(1920, 1080)]
         [TestCase(2560, 1440)]
         [TestCase(3440, 1440)]

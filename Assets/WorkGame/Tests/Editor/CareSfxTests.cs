@@ -52,42 +52,52 @@ namespace WorkGame.Tests
                     Array.Empty<CareEnding>(), new CareEnding("fallback", "Fallback", 0, Array.Empty<CareGain>(), "", "", "", ""),
                     Array.Empty<CareGain>());
                 Flow = new CareFlowSystem(Work, Care, new CareDialogueFile());
-                Work.StartRun(); Work.AddTime(Work.MonthSeconds); Work.LeaveWork(); Flow.EnterCare();
+                Work.StartRun();
+                Work.AddTime(Work.MonthSeconds);
+                Work.LeaveWork();
+                Flow.EnterCare();
                 Audio = new CareSfxPresenter(Work, Care, Flow, Sounds, Player, Source);
             }
             public void Dispose()
             { Audio.Dispose(); Flow.Dispose(); Care.Dispose(); Work.Dispose(); UnityEngine.Object.DestroyImmediate(Sounds); }
         }
 
+        // 수업 변경과 새 시너지 발생 시에만 효과음을 재생한다.
         [Test]
         public void ScheduleSoundsOnlyForChangesAndNewSynergies()
         {
             using var run = new Run();
             Assert.That(run.Player.Calls, Is.Empty);
-            run.Care.SetLesson(0, "home"); run.Care.SetLesson(0, "home");
+            run.Care.SetLesson(0, "home");
+            run.Care.SetLesson(0, "home");
             Assert.That(run.Player.Calls.Select(x => x.sound), Is.EqualTo(new[] { run.Sounds.ScheduleAdd }));
             run.Care.SetLesson(1, "home");
             Assert.That(run.Player.Calls.Select(x => x.sound), Is.EqualTo(new[] {
                 run.Sounds.ScheduleAdd, run.Sounds.ScheduleAdd, run.Sounds.Synergy }));
-            run.Care.ClearLesson(0); run.Care.ClearLesson(0);
+            run.Care.ClearLesson(0);
+            run.Care.ClearLesson(0);
             Assert.That(run.Player.Calls.Last().sound, Is.SameAs(run.Sounds.ScheduleRemove));
             Assert.That(run.Player.Calls.Count, Is.EqualTo(4));
         }
 
+        // 선물 구매의 자동 장착은 효과음을 중복 재생하지 않는다.
         [Test]
         public void PurchaseAutoEquipDoesNotDoubleAndOwnedEquipHasItsOwnSound()
         {
             using var run = new Run();
             Assert.That(run.Care.BuyGift("desk"), Is.True);
             Assert.That(run.Player.Calls.Select(x => x.sound), Is.EqualTo(new[] { run.Sounds.Purchase }));
-            run.Care.BuyGift("desk"); run.Care.SetActiveGift("desk");
+            run.Care.BuyGift("desk");
+            run.Care.SetActiveGift("desk");
             Assert.That(run.Player.Calls.Count, Is.EqualTo(1));
-            run.Care.ClearActiveGift(CareGiftKind.Desk); run.Care.ClearActiveGift(CareGiftKind.Desk);
+            run.Care.ClearActiveGift(CareGiftKind.Desk);
+            run.Care.ClearActiveGift(CareGiftKind.Desk);
             run.Care.SetActiveGift("desk");
             Assert.That(run.Player.Calls.Select(x => x.sound), Is.EqualTo(new[] {
                 run.Sounds.Purchase, run.Sounds.Unequip, run.Sounds.Equip }));
         }
 
+        // 스킬 구매·일시정지·종료에 따라 소리의 수명을 관리한다.
         [Test]
         public void SkillPurchasePauseAndDisposeRespectOwnership()
         {
@@ -103,7 +113,8 @@ namespace WorkGame.Tests
             Assert.That(run.Player.Calls.Count, Is.EqualTo(1));
             run.Work.SetPaused(false);
             Assert.That(run.Player.Calls[0].handle.Paused, Is.False);
-            run.Audio.Dispose(); run.Source.Emit(CareSfxCue.DialogueBlip);
+            run.Audio.Dispose();
+            run.Source.Emit(CareSfxCue.DialogueBlip);
             Assert.That(run.Player.Calls[0].handle.IsPlaying, Is.False);
             Assert.That(run.Player.Calls.Count, Is.EqualTo(1));
         }
@@ -115,6 +126,7 @@ namespace WorkGame.Tests
         private static void Invoke(object target, string name) => target.GetType()
             .GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
 
+        // 대화 클릭은 문장 완성을 우선하고 화면 갱신은 타이핑을 재시작하지 않는다.
         [Test]
         public void DialogueClickRevealsBeforeAdvancingAndRefreshDoesNotRestartTyping()
         {
@@ -126,26 +138,38 @@ namespace WorkGame.Tests
             var text = textOwner.GetComponent<TextMeshProUGUI>();
             text.font = TMP_Settings.defaultFontAsset;
             text.rectTransform.sizeDelta = new Vector2(600, 200);
-            var view = owner.AddComponent<CareDialogueView>(); Set(view, "bodyText", text);
-            int next = 0; view.NextRequested += () => next++;
+            var view = owner.AddComponent<CareDialogueView>();
+            Set(view, "bodyText", text);
+            int next = 0;
+            view.NextRequested += () => next++;
             var data = new CareDialogueData { Id = "test", Lines = new[] {
                 new CareDialogueLine { Speaker = "달이", Text = "Hello world" } } };
             try
             {
                 view.Show(data, 0, false);
                 Assert.That(view.IsWriting, Is.True);
-                view.SetPaused(true); Invoke(view, "Next");
+                view.SetPaused(true);
+                Invoke(view, "Next");
                 Assert.That(view.IsWriting, Is.True);
-                view.SetPaused(false); Invoke(view, "Next");
-                Assert.That(view.IsWriting, Is.False); Assert.That(next, Is.Zero);
+                view.SetPaused(false);
+                Invoke(view, "Next");
+                Assert.That(view.IsWriting, Is.False);
+                Assert.That(next, Is.Zero);
                 view.Show(data, 0, false);
                 Assert.That(view.IsWriting, Is.False);
-                Invoke(view, "Next"); Assert.That(next, Is.EqualTo(1));
-                view.Hide(); Assert.That(view.IsWriting, Is.False);
+                Invoke(view, "Next");
+                Assert.That(next, Is.EqualTo(1));
+                view.Hide();
+                Assert.That(view.IsWriting, Is.False);
             }
-            finally { UnityEngine.Object.DestroyImmediate(owner); EditorSceneManager.ClosePreviewScene(scene); }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
         }
 
+        // 주차 결과 순서대로 소리를 내며 건너뛰기는 소리를 몰아 재생하지 않는다.
         [Test]
         public void WeekReportSoundsFollowRowsAndSkippingDoesNotBurstOrPlayCompletion()
         {
@@ -156,24 +180,35 @@ namespace WorkGame.Tests
             var rows = new List<CareMonthStatView>();
             for (int i = 0; i < 3; i++)
             {
-                var rowOwner = new GameObject("Row"); rowOwner.transform.SetParent(owner.transform);
+                var rowOwner = new GameObject("Row");
+                rowOwner.transform.SetParent(owner.transform);
                 var row = rowOwner.AddComponent<CareMonthStatView>();
-                row.Prepare(0, 20, 20, new CareGradeSettings()); rows.Add(row);
+                row.Prepare(0, 20, 20, new CareGradeSettings());
+                rows.Add(row);
             }
             Set(report, "stats", rows);
-            var cues = new List<CareSfxCue>(); report.SoundRequested += cues.Add;
+            var cues = new List<CareSfxCue>();
+            report.SoundRequested += cues.Add;
             try
             {
                 report.Open(1, "", null, 1);
                 ((Sequence)Get(report, "sequence")).Complete(true);
                 Assert.That(cues, Is.EqualTo(new[] { CareSfxCue.WeekOpen, CareSfxCue.StatRise,
                     CareSfxCue.StatRise, CareSfxCue.StatRise, CareSfxCue.WeekComplete }));
-                cues.Clear(); report.Open(1, "", null, 2); Invoke(report, "Click");
+                cues.Clear();
+                report.Open(1, "", null, 2);
+                Invoke(report, "Click");
                 Assert.That(cues, Is.EqualTo(new[] { CareSfxCue.WeekOpen }));
-                report.Hide(); DOTween.ManualUpdate(10, 10);
+                report.Hide();
+                DOTween.ManualUpdate(10, 10);
                 Assert.That(cues.Count, Is.EqualTo(1));
             }
-            finally { report.Hide(); UnityEngine.Object.DestroyImmediate(owner); EditorSceneManager.ClosePreviewScene(scene); }
+            finally
+            {
+                report.Hide();
+                UnityEngine.Object.DestroyImmediate(owner);
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
         }
     }
 }

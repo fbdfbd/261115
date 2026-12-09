@@ -4,6 +4,7 @@ namespace WorkGame.Tests
 {
     public sealed class GameBgmSessionTests
     {
+        // 이벤트 종료 시 최초 음악이 아닌 최신 기본 음악으로 돌아간다.
         [Test]
         public void OverrideReturnsToLatestBaseRatherThanOriginalBase()
         {
@@ -19,6 +20,7 @@ namespace WorkGame.Tests
             Assert.That(session.CurrentTrack, Is.SameAs(monthTwo));
         }
 
+        // 이전 이벤트 해제는 더 최근 이벤트의 음악을 취소하지 않는다.
         [Test]
         public void ReleasingOlderOverrideDoesNotCancelNewerEvent()
         {
@@ -34,6 +36,7 @@ namespace WorkGame.Tests
             Assert.That(session.CurrentTrack, Is.SameAs(basis));
         }
 
+        // 최신 이벤트 해제 시 아직 유효한 이전 이벤트 음악으로 돌아간다.
         [Test]
         public void ReleasingLatestOverrideRestoresStillActiveOlderEvent()
         {
@@ -45,6 +48,7 @@ namespace WorkGame.Tests
             Assert.That(session.CurrentTrack, Is.SameAs(earlier));
         }
 
+        // 종료된 씬은 새 씬의 음악을 요청하거나 해제할 수 없다.
         [Test]
         public void DisposedSceneCannotSendRequestsOrReleaseIntoNewScene()
         {
@@ -65,6 +69,7 @@ namespace WorkGame.Tests
             Assert.That(staleNotifications, Is.Zero);
         }
 
+        // 같은 음악 핸들을 여러 번 해제해도 안전하다.
         [Test]
         public void OverrideHandleCanBeReleasedMoreThanOnce()
         {
@@ -77,6 +82,7 @@ namespace WorkGame.Tests
             Assert.That(notifications, Is.EqualTo(1));
         }
 
+        // 빈 이벤트 클립은 기본 음악을 일시적으로 무음 처리한다.
         [Test]
         public void NullOverrideTemporarilySilencesBaseTrack()
         {
@@ -89,6 +95,7 @@ namespace WorkGame.Tests
             Assert.That(session.CurrentTrack, Is.SameAs(basis));
         }
 
+        // 같은 기본 음악을 다시 지정해도 재생 알림을 중복 보내지 않는다.
         [Test]
         public void SameBaseTrackDoesNotRepeatedlyNotifyPlayback()
         {

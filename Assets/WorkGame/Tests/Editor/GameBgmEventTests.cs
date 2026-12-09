@@ -68,7 +68,8 @@ namespace WorkGame.Tests
             {
                 Work.AddTime(Work.MonthSeconds);
                 Assert.That(Work.LeaveWork(), Is.True);
-                Flow.EnterCare(); Refresh();
+                Flow.EnterCare();
+                Refresh();
             }
             public void FinishEntry()
             {
@@ -79,15 +80,20 @@ namespace WorkGame.Tests
             }
             public void EnterStory()
             {
-                EnterCare(); FinishEntry();
+                EnterCare();
+                FinishEntry();
                 for (int slot = 0; slot < CareSystem.SlotCount; slot++) Care.SetLesson(slot, CareSystem.RestId);
                 Assert.That(Flow.GoNext(), Is.True);
-                Flow.ConfirmResult(); Refresh();
+                Flow.ConfirmResult();
+                Refresh();
             }
             public void Dispose()
             {
-                Invoke(Root, "UnbindRun"); Session.Dispose();
-                Flow.Dispose(); Care.Dispose(); Work.Dispose();
+                Invoke(Root, "UnbindRun");
+                Session.Dispose();
+                Flow.Dispose();
+                Care.Dispose();
+                Work.Dispose();
                 UnityEngine.Object.DestroyImmediate(owner);
                 UnityEngine.Object.DestroyImmediate(clip);
                 UnityEngine.Object.DestroyImmediate(config);
@@ -96,6 +102,7 @@ namespace WorkGame.Tests
             }
         }
 
+        // 진입 이벤트 음악은 선택·갱신 중 유지되고 종료 후 육성 음악으로 돌아간다.
         [Test]
         public void EntryMusicSurvivesChoicesAndRepeatedRefreshThenReturnsToCare()
         {
@@ -107,7 +114,8 @@ namespace WorkGame.Tests
             Assert.That(run.Flow.Dialogue.Choose(0), Is.True);
             Assert.That(run.Flow.Dialogue.Current.Id, Is.EqualTo("entry_reply"));
             Assert.That(run.Flow.Dialogue.RootDialogueId, Is.EqualTo("entry"));
-            run.Refresh(); run.Refresh();
+            run.Refresh();
+            run.Refresh();
             Assert.That(changes, Is.Zero, "대화 분기나 반복 갱신에서 핸들을 재발급하지 않습니다.");
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[0].Track));
             Assert.That(run.Flow.Dialogue.Skip(), Is.True);
@@ -116,33 +124,40 @@ namespace WorkGame.Tests
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.DefaultCare));
         }
 
+        // 월말 이벤트를 마치면 다음 달 업무 음악으로 바로 전환한다.
         [Test]
         public void MonthEndEventReturnsDirectlyToNextMonthsWork()
         {
             using var run = new Run();
             run.EnterStory();
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[1].Track));
-            run.Flow.Dialogue.Choose(0); run.Refresh();
+            run.Flow.Dialogue.Choose(0);
+            run.Refresh();
             Assert.That(run.Flow.Dialogue.RootDialogueId, Is.EqualTo("story"));
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[1].Track));
-            run.Flow.Dialogue.Skip(); run.Refresh();
+            run.Flow.Dialogue.Skip();
+            run.Refresh();
             Assert.That(run.Work.Run.Month, Is.EqualTo(2));
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.DefaultWork));
         }
 
+        // 연속 이벤트는 다음 이벤트의 식별자를 유지하며 음악을 교체한다.
         [Test]
         public void AdjacentEventsSwitchToNextEventWithoutLosingItsRootIdentity()
         {
             using var run = new Run(true);
             run.EnterStory();
-            run.Flow.Dialogue.Choose(0); run.Flow.Dialogue.Skip();
+            run.Flow.Dialogue.Choose(0);
+            run.Flow.Dialogue.Skip();
             Assert.That(run.Flow.Dialogue.RootDialogueId, Is.EqualTo("second_story"));
             run.Refresh();
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[2].Track));
-            run.Flow.Dialogue.Skip(); run.Refresh();
+            run.Flow.Dialogue.Skip();
+            run.Refresh();
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.DefaultWork));
         }
 
+        // 마지막 달 이벤트는 육성 음악을 거치지 않고 엔딩 음악으로 전환한다.
         [Test]
         public void LastMonthEventReturnsDirectlyToEndingRatherThanCareMusic()
         {
@@ -153,18 +168,22 @@ namespace WorkGame.Tests
                 Assert.That(run.Work.LeaveWork(), Is.True);
                 run.Flow.EnterCare();
                 while (run.Flow.Dialogue.IsOpen)
-                    if (run.Flow.Dialogue.HasChoices) run.Flow.Dialogue.Choose(0); else run.Flow.Dialogue.Skip();
+                    if (run.Flow.Dialogue.HasChoices) run.Flow.Dialogue.Choose(0);
+                    else run.Flow.Dialogue.Skip();
                 for (int slot = 0; slot < CareSystem.SlotCount; slot++) run.Care.SetLesson(slot, CareSystem.RestId);
                 Assert.That(run.Flow.GoNext(), Is.True);
                 run.Flow.ConfirmResult();
             }
             run.Refresh();
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[1].Track));
-            run.Flow.Dialogue.Choose(0); run.Flow.Dialogue.Skip(); run.Refresh();
+            run.Flow.Dialogue.Choose(0);
+            run.Flow.Dialogue.Skip();
+            run.Refresh();
             Assert.That(run.Flow.Phase, Is.EqualTo(CareFlowPhase.Ended));
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Ending));
         }
 
+        // 명시적 무음은 음악을 끄고 빈 재생 클립은 기본 음악을 유지한다.
         [Test]
         public void SilenceIsExplicitAndAnEmptyPlayClipKeepsTheBaseMusic()
         {
@@ -181,6 +200,7 @@ namespace WorkGame.Tests
             Assert.That(run.Music.TryGetEvent("entry", out _), Is.False);
         }
 
+        // 회차 교체 시 같은 이벤트를 다시 적용하고 이전 핸들을 무효화한다.
         [Test]
         public void RunReplacementReappliesSameEventAndInvalidatesTheOldHandle()
         {
@@ -198,6 +218,7 @@ namespace WorkGame.Tests
             Assert.That(run.Session.CurrentTrack, Is.SameAs(run.Music.Events[0].Track));
         }
 
+        // 음악 목록은 루트 이벤트의 월·상황을 표시하고 선택 응답을 제외한다.
         [Test]
         public void CatalogLabelsActualRootsByMonthAndContextAndDoesNotListChoiceReplies()
         {
