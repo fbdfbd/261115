@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UnityEditorPath Condition="'$(UnityEditorPath)' == ''">C:/Program Files/Unity/Hub/Editor/6000.3.23f1/Editor/Data</UnityEditorPath>
+    <NUnitPath Condition="'$(NUnitPath)' == ''">../../Library/PackageCache/com.unity.ext.nunit@*/net40/unity-custom/nunit.framework.dll</NUnitPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/WorkGame/Runtime/**/*.cs" />
+    <Compile Include="../../Assets/WorkGame/Editor/**/*.cs" Exclude="../../Assets/WorkGame/Editor/Document/**/*.cs" />
+    <Compile Include="../../Assets/WorkGame/Tests/Editor/Work/WorkSystemTests.cs" />
+    <Compile Include="../../Assets/WorkGame/Tests/Editor/Work/WorkPresenterTests.cs" />
+    <Compile Include="../../Assets/WorkGame/Tests/Editor/Work/WorkDeskLayoutTests.cs" />
+    <Compile Include="Program.cs" />
+    <Reference Include="$(UnityEditorPath)/Managed/UnityEngine/*.dll" />
+    <Reference Include="$(NUnitPath)" />
+    <Reference Include="../../Library/ScriptAssemblies/UnityEngine.UI.dll" />
+    <Reference Include="../../Library/ScriptAssemblies/Unity.TextMeshPro.dll" />
+    <Reference Include="../../Assets/Plugins/Demigiant/DOTween/DOTween.dll" />
+  </ItemGroup>
+</Project>

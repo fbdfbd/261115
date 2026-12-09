@@ -75,3 +75,7 @@
 | 편성 취소 | 시간표에 넣은 주차 카드 클릭 |
 | 대화 진행 | 클릭으로 문장 완성 또는 다음 대사 보기 |
 
+## 개발 문서
+
+프로젝트를 수정하려면 [개발 안내](Assets/WorkGame/README.md)에서 시작하세요.
+[구조](Assets/WorkGame/Docs/Architecture.md), [저장](Assets/WorkGame/Docs/Save.md), [테스트](Assets/WorkGame/Docs/Testing.md), [씬·UI 연결](Assets/WorkGame/Docs/Setup/README.md)을 정리했습니다.
